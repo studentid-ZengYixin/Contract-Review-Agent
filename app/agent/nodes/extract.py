@@ -19,7 +19,7 @@ class Terms(BaseModel):
 
 
 EXTRACT_PROMPT = ChatPromptTemplate.from_messages([
-    ("system", "你是合同要素抽取专家。从合同条款中抽取关键要素，逐项如实填写，没有的填'无'，不要臆造。"),
+    ("system", "你是合同要素抽取专家。从合同条款中抽取关键要素，逐项如实填写，没有的填'无'，不要臆造。{rework_hint}"),
     ("human", "合同类型：{contract_type}\n\n合同条款：\n{clauses}"),
 ])
 
@@ -28,8 +28,11 @@ def extract_node(state: ContractState, chain) -> dict:
     if state.get("error"):
         return {}
     clauses_text = "\n".join(f"[{c['no']}]{c['title']}\n{c['content']}" for c in state["clauses"])
+    rework_reason = state.get("rework_reason")
+    hint = f"（上一轮要素抽取质量不足，原因：{rework_reason}，请尽量从条款中找出缺失要素，减少'无'的填写）" if rework_reason else ""
     result = chain.invoke({
         "contract_type": state.get("contract_type", "其他"),
         "clauses": clauses_text,
+        "rework_hint": hint,
     })
     return {"terms": result.model_dump()}

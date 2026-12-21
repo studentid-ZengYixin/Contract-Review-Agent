@@ -1,10 +1,11 @@
-"""review 节点：风险审查（规则库 + LLM 逐条审查）"""
+"""review 节点：风险审查（计划内规则 + LLM 逐条审查）"""
 import json
 
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
+from app.services.rules import filter_applicable_rules
 
 
 class RiskItem(BaseModel):
@@ -15,6 +16,7 @@ class RiskItem(BaseModel):
     reason: str = Field(description="风险说明")
     legal_basis: str = Field(description="法律依据")
     suggestion: str = Field(description="修改建议")
+    confidence: float = Field(description="该风险点判定置信度，0-1")
 
 
 class ReviewResult(BaseModel):
@@ -24,7 +26,7 @@ class ReviewResult(BaseModel):
 REVIEW_PROMPT = ChatPromptTemplate.from_messages([
     ("system", "你是合同审查专家。根据给定的风险规则库，逐条审查合同条款，找出符合规则的风险点。\n\n"
                "风险规则库：\n{rules}\n\n"
-               "对每个风险点，必须给出：条款位置、风险类型、风险等级(high/medium/low)、条款原文、风险说明、法律依据、修改建议。"
+               "对每个风险点，必须给出：条款位置、风险类型、风险等级(high/medium/low)、条款原文、风险说明、法律依据、修改建议、置信度(0-1)。"
                "只输出真实存在的风险，不要臆造；条款没有问题的不要输出。"),
     ("human", "合同类型：{contract_type}\n\n合同条款：\n{clauses}"),
 ])
@@ -33,7 +35,14 @@ REVIEW_PROMPT = ChatPromptTemplate.from_messages([
 def review_node(state: ContractState, chain, rules: list) -> dict:
     if state.get("error"):
         return {}
-    rules_text = json.dumps(rules, ensure_ascii=False, indent=2)
+    # 只针对计划内规则审查（PRD 4.5）；计划缺失时降级为全量适用规则
+    selected_ids = set((state.get("plan") or {}).get("selected_rule_ids") or [])
+    if selected_ids:
+        active_rules = [r for r in rules if r["rule_id"] in selected_ids]
+    else:
+        active_rules = filter_applicable_rules(rules, state.get("contract_type", "其他"))
+
+    rules_text = json.dumps(active_rules, ensure_ascii=False, indent=2)
     clauses_text = "\n".join(f"[{c['no']}]{c['title']}\n{c['content']}" for c in state["clauses"])
     result = chain.invoke({
         "rules": rules_text,

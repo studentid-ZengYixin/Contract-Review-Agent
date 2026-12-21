@@ -16,7 +16,7 @@ class SplitResult(BaseModel):
 
 
 SPLIT_PROMPT = ChatPromptTemplate.from_messages([
-    ("system", "你是合同条款切分专家。将合同全文切分为独立条款，保留每条的顺序号、标题和完整内容。不要遗漏任何条款，也不要合并不同条款。"),
+    ("system", "你是合同条款切分专家。将合同全文切分为独立条款，保留每条的顺序号、标题和完整内容。不要遗漏任何条款，也不要合并不同条款。{rework_hint}"),
     ("human", "{text}"),
 ])
 
@@ -24,6 +24,8 @@ SPLIT_PROMPT = ChatPromptTemplate.from_messages([
 def split_node(state: ContractState, chain) -> dict:
     if state.get("error"):
         return {}
-    result = chain.invoke({"text": state["raw_text"]})
+    rework_reason = state.get("rework_reason")
+    hint = f"（上一轮切分质量不足，原因：{rework_reason}，请重新切分并改进切分质量）" if rework_reason else ""
+    result = chain.invoke({"text": state["raw_text"], "rework_hint": hint})
     clauses = [c.model_dump() for c in result.clauses]
     return {"clauses": clauses}

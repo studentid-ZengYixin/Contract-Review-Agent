@@ -16,3 +16,18 @@
   - **理由**：避免与法律系统功能重叠
 - **环境记录**：`uv sync` 解析到 CPython 3.15.3；关键依赖 langgraph 1.3.5 / langchain-openai 1.8.11 / langchain-core 1.9.6 / pypdf 7.4.2 / python-docx 1.2.0 / pydantic 2.14.4
 - **环境记录**：DeepSeek key 从法律项目 `.env` 复用，写入本项目 `.env`（变量名映射 LLM_API_KEY→DEEPSEEK_API_KEY）
+
+## M2（2026-12-21）plan 规划 + reflect 反思循环
+
+- **决策**：保留 M1 的 `intent` 节点负责合同类型识别，`plan` 节点置于其后做维度规划与规则子集选择
+  - **理由**：plan 的输入含"合同类型"，需先有类型；intent 已在 M1 落地，不重复实现
+- **决策**：plan 的候选规则只传入"适用于当前合同类型"的规则，`selected_rule_ids` 必须是候选子集，未选中时降级为全量适用规则
+  - **理由**：避免 LLM 选中不适用的规则，同时满足 PRD 4.1"不同合同类型产出不同规则子集"
+- **决策**：review 只审查 plan 选中的规则子集，且 `RiskItem` 补 `confidence` 字段
+  - **理由**：对齐 PRD 4.5"只针对计划内规则审查"与 TECH 4.5 的风险项字段
+- **决策**：reflect 用三条规则判断质量（条款数 <3 或 >50、要素"无"占比 >60%、风险平均置信度 <0.5），无 LLM
+  - **理由**：TECH 4.6 规定 reflect 为规则判断，阈值按经验设定
+- **决策**：重做循环最多 2 次，`needs_rework` 折叠"质量不足且未超限"的判定，超限强制走 report
+  - **理由**：PRD 4.6 约束"最多重试 2 次，超限降级不卡死"；折叠后条件边只需判断 needs_rework 一个布尔量
+- **决策**：反思回灌时把 `rework_reason` 传给 split/extract 的 prompt
+  - **理由**：避免 temperature=0 下重跑结果不变，让循环真正有效
