@@ -211,6 +211,9 @@ def main() -> None:
         tab_review()
     with t2:
         tab_history()
+    st.divider()
+    st.caption("免责声明：本工具输出由 AI 辅助生成，仅供合同初审参考，不构成法律意见。"
+               "上传的合同文件仅保存在本机 uploads/ 目录，审计记录存于本机 SQLite（data/audit.db），不会外传。")
 
 
 main()

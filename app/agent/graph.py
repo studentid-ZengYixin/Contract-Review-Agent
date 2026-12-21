@@ -15,7 +15,26 @@ from app.agent.nodes.split import SPLIT_PROMPT, SplitResult, split_node
 from app.agent.state import ContractState
 from app.llm import get_llm, structured_chain
 from app.services import audit
-from app.services.rules import load_rules
+from app.services.rules import filter_applicable_rules, load_rules
+
+
+def _plan_all_rules_node(state: ContractState, rules: list) -> dict:
+    """消融用：跳过 LLM plan，直接启用全部适用规则"""
+    if state.get("error"):
+        return {}
+    candidates = filter_applicable_rules(rules, state.get("contract_type", "其他"))
+    return {
+        "plan": {
+            "focus_dimensions": [],
+            "selected_rule_ids": [r["rule_id"] for r in candidates],
+            "reason": "消融实验：无 plan，全量适用规则",
+        }
+    }
+
+
+def _no_reflect_node(state: ContractState) -> dict:
+    """消融用：关闭反思循环，审查完直接出报告"""
+    return {"needs_rework": False}
 
 
 def _route_after_reflect(state: ContractState) -> str:
@@ -41,7 +60,13 @@ def _instrument(name: str, fn):
     return wrapped
 
 
-def build_graph():
+def build_graph(use_plan: bool = True, use_reflect: bool = True):
+    """构建审查图。
+
+    use_plan / use_reflect 仅用于消融实验（evaluation/ablation.py）：
+    - use_plan=False：跳过 LLM plan，直接启用全量适用规则
+    - use_reflect=False：关闭反思循环，审查后直接出报告
+    """
     llm = get_llm()
     rules = load_rules()
 
@@ -54,11 +79,17 @@ def build_graph():
     g = StateGraph(ContractState)
     g.add_node("parse", _instrument("parse", parse_node))
     g.add_node("intent", _instrument("intent", partial(intent_node, chain=intent_chain)))
-    g.add_node("plan", _instrument("plan", partial(plan_node, chain=plan_chain, rules=rules)))
+    if use_plan:
+        g.add_node("plan", _instrument("plan", partial(plan_node, chain=plan_chain, rules=rules)))
+    else:
+        g.add_node("plan", _instrument("plan", partial(_plan_all_rules_node, rules=rules)))
     g.add_node("split", _instrument("split", partial(split_node, chain=split_chain)))
     g.add_node("extract", _instrument("extract", partial(extract_node, chain=extract_chain)))
     g.add_node("review", _instrument("review", partial(review_node, chain=review_chain, rules=rules)))
-    g.add_node("reflect", _instrument("reflect", reflect_node))
+    if use_reflect:
+        g.add_node("reflect", _instrument("reflect", reflect_node))
+    else:
+        g.add_node("reflect", _instrument("reflect", _no_reflect_node))
     g.add_node("report", _instrument("report", report_node))
 
     g.set_entry_point("parse")

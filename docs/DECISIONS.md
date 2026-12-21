@@ -114,3 +114,19 @@
   - **测试**：`tests/test_llm_parse.py`
 - **新增反思演示合同**：`samples/反思重做演示合同.txt`（仅 1 条条款 < 3，触发 reflect 回灌 2 次后降级出报告）
   - **实测**：attempts=2、耗时 11.9s、正常出报告（rework_reason：切分条款过少 1 条 < 3）
+
+## 2026-12-21 工程化与求职包装（pytest/CI/消融实验/README）
+
+- **测试框架**：tests 改为 pytest 用例（19 个），`pyproject.toml` 加 `[tool.pytest.ini_options]`，`uv add --dev pytest`
+  - **CI**：`.github/workflows/ci.yml`（ubuntu + uv 0.13 + `uv sync --frozen` + `uv run pytest -q`，不调 LLM、零成本）
+- **LICENSE**：MIT；README 加 CI badge 位（推送 GitHub 后替换用户名启用）
+- **build_graph 支持消融开关**：`build_graph(use_plan=True, use_reflect=True)`
+  - `use_plan=False` → `_plan_all_rules_node`（跳过 LLM plan，直接启用全部适用规则）
+  - `use_reflect=False` → `_no_reflect_node`（关闭反思循环）
+- **消融实验**：`evaluation/ablation.py`，30 份 × 3 配置，结果存档 `evaluation/results/ablation_2026-12-21.txt`
+  - full：88.37% / 82.61% / 85.39%，重做 8 份 12 次，203s
+  - no_plan：90.70% / 84.17% / 87.31%，157s（指标略高于 full）
+  - no_reflect：89.15% / 82.14% / 85.50%，166s
+  - **如实解读**：plan 因"宁全毋漏"+60% 兜底已近似全量适用规则，当前无指标增益且多一次 LLM 调用；reflect 在本评测集指标基本持平，价值在质量兜底/降级不卡死（30 份中 8 份触发重做）。后续：plan 做更精准规则筛选、reflect 收紧触发阈值；消融结论已写入 README「已知局限」
+- **README 改版**：顶部一句话定位 + 4 个量化成果 + 界面截图（`docs/screenshots/` 5 张，来自真实运行反思演示合同）+ 架构 mermaid + 评测/攻击/消融三张表 + 隐私与免责声明 + 已知局限
+- **免责声明**：报告末尾与 Streamlit 页脚均加"AI 辅助生成，不构成法律意见"

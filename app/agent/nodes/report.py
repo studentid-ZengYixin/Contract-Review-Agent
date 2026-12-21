@@ -52,4 +52,10 @@ def report_node(state: ContractState) -> dict:
     if not risks:
         lines += ["", "## 二、审查结果", "未发现明显风险点。"]
 
+    lines += [
+        "",
+        "---",
+        "> 免责声明：本报告由 AI 辅助生成，仅供合同初审参考，不构成法律意见；正式签署前请咨询执业律师。",
+    ]
+
     return {"report": "\n".join(lines)}

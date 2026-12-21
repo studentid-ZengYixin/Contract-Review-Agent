@@ -67,15 +67,22 @@ ContractGuard/
 │   ├── eval.py           # Recall / Precision / F1 评测脚本
 │   ├── attack_data.py    # 攻击注入对比实验数据集（M4）
 │   ├── attack_exp.py     # 攻击注入对比实验脚本（M4）
+│   ├── ablation.py       # 消融实验（无 plan / 无 reflect 对比）
 │   └── results/          # 评测结果存档
-├── tests/
-│   ├── test_detector.py  # 检测器单元测试（M4）
-│   └── test_audit.py     # 审计日志单元测试（M5）
-├── samples/              # 测试样本
+├── tests/                # pytest 用例（不调 LLM）
+│   ├── test_detector.py
+│   ├── test_audit.py
+│   ├── test_reflect.py
+│   ├── test_attack_exp.py
+│   └── test_llm_parse.py
+├── docs/screenshots/     # README 界面截图
+├── samples/              # 测试样本（含反思重做演示合同）
 ├── run.py                # CLI 入口
 ├── Dockerfile            # 镜像构建（M5）
 ├── docker-compose.yml    # 一键部署（M5）
+├── .github/workflows/ci.yml  # GitHub Actions CI
 ├── README.md
+├── LICENSE
 ├── pyproject.toml
 ├── uv.lock
 ├── .env.example
