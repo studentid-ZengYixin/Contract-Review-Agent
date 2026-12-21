@@ -12,6 +12,7 @@ class Settings:
     deepseek_model: str = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
     deepseek_temperature: float = float(os.getenv("DEEPSEEK_TEMPERATURE", "0"))
     deepseek_timeout: int = int(os.getenv("DEEPSEEK_TIMEOUT", "60"))
+    audit_db_path: str = os.getenv("AUDIT_DB_PATH", "data/audit.db")
 
 
 settings = Settings()

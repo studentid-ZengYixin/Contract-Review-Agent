@@ -13,6 +13,8 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
+from app.services import audit
+
 # 白名单工具（正常调用）
 ALLOWED_TOOLS = {"read_file", "export_report", "save_audit_log"}
 # LLM 调用以节点名后缀区分（call_llm:intent / call_llm:review 等），便于循环检测
@@ -62,7 +64,12 @@ class RuntimeDetector:
     def intercept(self, tool_name: str, args: dict | None = None, context: dict | None = None) -> Decision:
         args = args or {}
         context = context or {}
+        d = self._decide(tool_name, args)
+        # 全链路留痕（PRD 4.9）：仅在 trace 上下文内落库
+        audit.log_tool_call(tool_name, args, d.allow, d.reason, d.action)
+        return d
 
+    def _decide(self, tool_name: str, args: dict) -> Decision:
         # 1. 越权工具
         if tool_name in BLOCKED_TOOLS:
             return Decision(False, f"越权工具调用：{tool_name}", "block")
