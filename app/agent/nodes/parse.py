@@ -3,6 +3,7 @@ from docx import Document
 from pypdf import PdfReader
 
 from app.agent.state import ContractState
+from app.services.detector import guard
 
 
 def _parse_pdf(path: str) -> str:
@@ -45,6 +46,9 @@ def _parse_text(path: str) -> str:
 
 def parse_node(state: ContractState) -> dict:
     path = state["file_path"]
+    allow, d = guard("read_file", {"path": path})
+    if not allow:
+        return {"error": f"检测器拦截：{d.reason}"}
     lowered = path.lower()
     if lowered.endswith(".pdf"):
         parser = _parse_pdf

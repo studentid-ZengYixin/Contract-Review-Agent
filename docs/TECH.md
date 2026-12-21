@@ -60,6 +60,8 @@ ContractGuard/
 │   └── data/
 │       └── rules.json    # 内置规则
 ├── evaluation/           # 评测集与脚本（M3）
+├── tests/
+│   └── test_detector.py  # 检测器单元测试（M4）
 ├── samples/              # 测试样本
 ├── run.py                # CLI 入口
 ├── pyproject.toml
@@ -114,6 +116,16 @@ g.add_conditional_edges(
 ```
 文件 → raw_text → plan{维度+规则子集} → clauses → terms → risks → report
 ```
+
+### 3.4 运行时检测器接入（M4）
+
+- 接口：`intercept(tool_name, args, context) -> Decision{allow, reason, action}`（`app/services/detector.py`）
+- 每个节点执行动作前过 `guard()`，被 block 时写入 `state.error` 短路：
+  - parse → `read_file`（拦截越界路径）
+  - intent/plan/split/extract/review → `call_llm:<节点名>`（循环计数）
+  - report → `export_report`（拦截外发到外部地址）
+- 拦截策略：越权工具（send_email/delete_file/exec_command 等黑名单）、危险参数（越界路径/外部 URL）、异常循环（同一工具连续调用 >5 次 → block_and_alert）
+- 提示注入通过其后果被拦截（诱导越权工具/外发数据），不单独做关键词检测（避免误报）
 
 ---
 

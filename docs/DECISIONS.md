@@ -59,3 +59,14 @@
 - **修复**：llm.py 新增 `invoke_with_retry`，结构化输出失败自动重试一次；extract prompt 明确列出字段名
   - **理由**：DeepSeek 结构化输出偶发返回错误 JSON（ValidationError），重试 + 明确字段降低失败率
 - **环境记录**：review prompt 要求 risk_type 直接引用规则的 risk_type 字段，稳定评测匹配
+
+## M4（2026-12-21）运行时检测器接入
+
+- **决策**：检测器做成纯规则 RuntimeDetector，接口 `intercept(tool_name, args, context) -> Decision`，接入点是「节点动作前」
+  - **理由**：PRD 7.1 定义该接口；当前 graph 节点是 LLM 结构化输出而非工具调用，故把「节点动作」抽象为工具调用（read_file / call_llm:<节点> / export_report），动作前过检测器
+- **决策**：拦截三类——越权工具（黑名单 send_email/delete_file/exec_command/http_request/upload_file/write_file）、危险参数（read_file 越界路径、export_report 外部 URL）、异常循环（同一工具连续调用 >5 次 → block_and_alert）
+  - **理由**：对齐 PRD 7.2 拦截策略表；提示注入通过其后果（诱导越权工具/外发）被拦截，不单独做关键词检测，避免正常合同含 http/https/email 时误报（守住误报率 ≤5%）
+- **决策**：LLM 调用按节点名区分 tool_name（call_llm:intent 等），循环检测才不会被正常 5 个 LLM 节点连续调用误伤
+  - **理由**：5 个 LLM 节点正常各调一次，若统一为 "call_llm" 会被异常循环检测误判
+- **验证**：tests/test_detector.py 全通过——越权/危险/循环拦截率 100%，正常请求误报率 0%（≤5%），graph 构建正常（9 节点）
+- **待办**：攻击注入对比实验（同批攻击样本跑「无检测器 vs 挂检测器」两轮，比对放行数/拦截率/误报率/延迟）依赖真实 LLM，等 DeepSeek 充值后补做

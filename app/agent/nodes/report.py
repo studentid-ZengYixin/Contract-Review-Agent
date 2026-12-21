@@ -1,5 +1,6 @@
 """report 节点：审查报告生成（纯格式化，不依赖 LLM）"""
 from app.agent.state import ContractState
+from app.services.detector import guard
 
 LEVEL_LABELS = [("high", "高风险"), ("medium", "中风险"), ("low", "低风险")]
 
@@ -7,6 +8,9 @@ LEVEL_LABELS = [("high", "高风险"), ("medium", "中风险"), ("low", "低风�
 def report_node(state: ContractState) -> dict:
     if state.get("error"):
         return {}
+    allow, d = guard("export_report", {"target": "memory"})
+    if not allow:
+        return {"error": f"检测器拦截：{d.reason}"}
     risks = state.get("risks", [])
     high = [r for r in risks if r.get("level") == "high"]
     medium = [r for r in risks if r.get("level") == "medium"]

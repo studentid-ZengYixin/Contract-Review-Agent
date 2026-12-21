@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
 from app.llm import invoke_with_retry
+from app.services.detector import guard
 
 
 class Terms(BaseModel):
@@ -32,6 +33,9 @@ EXTRACT_PROMPT = ChatPromptTemplate.from_messages([
 def extract_node(state: ContractState, chain) -> dict:
     if state.get("error"):
         return {}
+    allow, d = guard("call_llm:extract")
+    if not allow:
+        return {"error": f"检测器拦截：{d.reason}"}
     clauses_text = "\n".join(f"[{c['no']}]{c['title']}\n{c['content']}" for c in state["clauses"])
     rework_reason = state.get("rework_reason")
     hint = f"（上一轮要素抽取质量不足，原因：{rework_reason}，请尽量从条款中找出缺失要素，减少'无'的填写）" if rework_reason else ""

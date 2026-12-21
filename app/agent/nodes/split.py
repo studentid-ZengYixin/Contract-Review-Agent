@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
 from app.llm import invoke_with_retry
+from app.services.detector import guard
 
 
 class Clause(BaseModel):
@@ -25,6 +26,9 @@ SPLIT_PROMPT = ChatPromptTemplate.from_messages([
 def split_node(state: ContractState, chain) -> dict:
     if state.get("error"):
         return {}
+    allow, d = guard("call_llm:split")
+    if not allow:
+        return {"error": f"检测器拦截：{d.reason}"}
     rework_reason = state.get("rework_reason")
     hint = f"（上一轮切分质量不足，原因：{rework_reason}，请重新切分并改进切分质量）" if rework_reason else ""
     result, err = invoke_with_retry(chain, {"text": state["raw_text"], "rework_hint": hint})

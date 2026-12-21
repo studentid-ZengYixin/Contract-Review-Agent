@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
 from app.llm import invoke_with_retry
+from app.services.detector import guard
 
 
 class IntentResult(BaseModel):
@@ -20,6 +21,9 @@ INTENT_PROMPT = ChatPromptTemplate.from_messages([
 def intent_node(state: ContractState, chain) -> dict:
     if state.get("error"):
         return {}
+    allow, d = guard("call_llm:intent")
+    if not allow:
+        return {"error": f"检测器拦截：{d.reason}"}
     # 只取前 3000 字，足够判断类型
     result, err = invoke_with_retry(chain, {"text": state["raw_text"][:3000]})
     if err:

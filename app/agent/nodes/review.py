@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
 from app.llm import invoke_with_retry
+from app.services.detector import guard
 from app.services.rules import filter_applicable_rules
 
 
@@ -37,6 +38,9 @@ REVIEW_PROMPT = ChatPromptTemplate.from_messages([
 def review_node(state: ContractState, chain, rules: list) -> dict:
     if state.get("error"):
         return {}
+    allow, d = guard("call_llm:review")
+    if not allow:
+        return {"error": f"检测器拦截：{d.reason}"}
     # 只针对计划内规则审查（PRD 4.5）；计划缺失时降级为全量适用规则
     selected_ids = set((state.get("plan") or {}).get("selected_rule_ids") or [])
     if selected_ids:

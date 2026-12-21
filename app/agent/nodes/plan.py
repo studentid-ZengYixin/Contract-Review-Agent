@@ -5,6 +5,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
+from app.services.detector import guard
 from app.services.rules import filter_applicable_rules
 
 
@@ -28,6 +29,9 @@ PLAN_PROMPT = ChatPromptTemplate.from_messages([
 def plan_node(state: ContractState, chain, rules: list) -> dict:
     if state.get("error"):
         return {}
+    allow, d = guard("call_llm:plan")
+    if not allow:
+        return {"error": f"检测器拦截：{d.reason}"}
 
     contract_type = state.get("contract_type", "其他")
     # 只把适用于当前类型的规则作为候选，避免 LLM 选中不适用的规则
