@@ -59,6 +59,8 @@
 - **修复**：llm.py 新增 `invoke_with_retry`，结构化输出失败自动重试一次；extract prompt 明确列出字段名
   - **理由**：DeepSeek 结构化输出偶发返回错误 JSON（ValidationError），重试 + 明确字段降低失败率
 - **环境记录**：review prompt 要求 risk_type 直接引用规则的 risk_type 字段，稳定评测匹配
+- **全量复核（充值后，30/30 成功）**：总 gold=129、总预测=140、命中=114 → **Recall 88.37% / Precision 81.43% / F1 84.76%**，三项均超目标（80/75/77）；此前因 402 失败的 5 份、因 ValidationError 失败的 2 份（C002/C003）本次全部通过
+  - **结果存档**：`evaluation/results/2026-12-21_full.txt`
 
 ## M4（2026-12-21）运行时检测器接入
 
