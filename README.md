@@ -101,8 +101,10 @@ uv sync
 # 2. 配置密钥：复制 .env.example 为 .env，填入 DEEPSEEK_API_KEY
 cp .env.example .env
 
-# 3. 命令行审一份合同
+# 3. 命令行审一份合同（支持 PDF / Word .docx / .txt / .md，扫描件暂不支持）
 uv run python run.py samples/劳动合同样本.txt
+uv run python run.py samples/劳动合同样本.docx                        # Word 同样支持
+uv run python run.py samples/劳动合同样本.pdf                         # PDF 同样支持
 uv run python run.py samples/劳动合同样本.txt --out report.md        # 导出 Markdown
 uv run python run.py samples/反思重做演示合同.txt                      # 触发 reflect 重做（2 次）
 
