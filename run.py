@@ -29,7 +29,9 @@ def main():
     print(result["report"])
     print(f"\n---\ntrace_id: {result['trace_id']} | 耗时: {result['elapsed_ms']} ms")
     if out_path:
-        Path(out_path).write_text(result["report"], encoding="utf-8")
+        out = Path(out_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(result["report"], encoding="utf-8")
         print(f"报告已导出: {out_path}")
 
 
