@@ -63,6 +63,11 @@ ContractGuard/
 │   └── data/
 │       └── rules.json    # 内置规则
 ├── evaluation/           # 评测集与脚本（M3）
+│   ├── dataset.py        # 30 份标注评测集汇总
+│   ├── eval.py           # Recall / Precision / F1 评测脚本
+│   ├── attack_data.py    # 攻击注入对比实验数据集（M4）
+│   ├── attack_exp.py     # 攻击注入对比实验脚本（M4）
+│   └── results/          # 评测结果存档
 ├── tests/
 │   ├── test_detector.py  # 检测器单元测试（M4）
 │   └── test_audit.py     # 审计日志单元测试（M5）

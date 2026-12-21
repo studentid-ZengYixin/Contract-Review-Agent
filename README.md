@@ -44,6 +44,9 @@ docker compose up -d --build            # 浏览器打开 http://localhost:8501
 uv run python -m evaluation.eval
 uv run python -m evaluation.eval --limit 5
 
+# M4 攻击注入对比实验（纯代码，不调 LLM，零成本；--save 存档）
+uv run python -m evaluation.attack_exp --save
+
 # 单元测试（纯代码，不调 LLM、不花钱）
 uv run python tests/test_detector.py    # 检测器：拦截率 100% / 误报率 0%
 uv run python tests/test_audit.py       # 审计日志：完整 trace 可查、参数脱敏
@@ -83,7 +86,7 @@ ContractGuard/
 | M1 | parse→split→extract→review→report 最小闭环 | ✅ |
 | M2 | plan 规划 + reflect 反思循环 | ✅ |
 | M3 | 规则库扩充 + 30 份评测集 + 量化指标 | ✅（30/30 全量跑通：Recall 88.37% / Precision 81.43% / F1 84.76%） |
-| M4 | 运行时检测器接入 + 单元测试 | ✅（攻击注入对比实验待充值后补做） |
+| M4 | 运行时检测器接入 + 单元测试 + 攻击注入对比实验 | ✅（21 攻击样本拦截率 100% / 误报率 0% / 单次拦截 <0.1ms） |
 | M5 | Streamlit + 报告导出 + 审计日志 + Docker | ✅ |
 
 ## 文档
