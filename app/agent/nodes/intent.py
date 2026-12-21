@@ -20,5 +20,8 @@ def intent_node(state: ContractState, chain) -> dict:
     if state.get("error"):
         return {}
     # 只取前 3000 字，足够判断类型
-    result = chain.invoke({"text": state["raw_text"][:3000]})
+    try:
+        result = chain.invoke({"text": state["raw_text"][:3000]})
+    except Exception as e:
+        return {"error": f"合同类型识别失败（{type(e).__name__}）：{e}"}
     return {"contract_type": result.contract_type, "type_confidence": result.confidence}

@@ -7,30 +7,60 @@ from app.agent.state import ContractState
 
 def _parse_pdf(path: str) -> str:
     reader = PdfReader(path)
-    return "\n".join((page.extract_text() or "") for page in reader.pages)
+    text = "\n".join((page.extract_text() or "").strip() for page in reader.pages)
+    # 全文提取为空时，逐页重试并只保留非空页（换提取方式）
+    if not text.strip():
+        text = "\n".join(
+            (page.extract_text() or "").strip()
+            for page in reader.pages
+            if (page.extract_text() or "").strip()
+        )
+    return text
 
 
 def _parse_docx(path: str) -> str:
     doc = Document(path)
-    return "\n".join(p.text for p in doc.paragraphs)
+    text = "\n".join(p.text for p in doc.paragraphs)
+    # 段落为空时，改用表格提取（合同条款可能放在表格里）
+    if not text.strip():
+        rows = []
+        for table in doc.tables:
+            for row in table.rows:
+                rows.append(" ".join(cell.text for cell in row.cells))
+        text = "\n".join(rows)
+    return text
 
 
 def _parse_text(path: str) -> str:
-    with open(path, encoding="utf-8") as f:
-        return f.read()
+    # 依次尝试常见编码（utf-8 → gbk），避免中文文件报编码错误
+    last_error = None
+    for enc in ("utf-8", "gbk"):
+        try:
+            with open(path, encoding=enc) as f:
+                return f.read()
+        except UnicodeDecodeError as e:
+            last_error = e
+    raise last_error
 
 
 def parse_node(state: ContractState) -> dict:
     path = state["file_path"]
     lowered = path.lower()
     if lowered.endswith(".pdf"):
-        text = _parse_pdf(path)
+        parser = _parse_pdf
     elif lowered.endswith(".docx"):
-        text = _parse_docx(path)
+        parser = _parse_docx
     elif lowered.endswith((".txt", ".md")):
-        text = _parse_text(path)
+        parser = _parse_text
     else:
         return {"error": f"不支持的文件格式: {path}"}
+
+    try:
+        text = parser(path)
+    except Exception as e:
+        # 解析失败统一走 error 字段，不抛裸异常（TECH §6.3）
+        return {"error": f"解析失败（{type(e).__name__}）：{e}"}
+
     if not text.strip():
         return {"error": "解析结果为空，可能是扫描件或损坏文件"}
     return {"raw_text": text}

@@ -13,6 +13,8 @@ MIN_AVG_CONFIDENCE = 0.5  # 风险平均置信度下限
 
 
 def reflect_node(state: ContractState) -> dict:
+    if state.get("error"):
+        return {}
     clauses = state.get("clauses", [])
     terms = state.get("terms") or {}
     risks = state.get("risks", [])

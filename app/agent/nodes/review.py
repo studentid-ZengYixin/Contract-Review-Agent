@@ -44,10 +44,13 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
 
     rules_text = json.dumps(active_rules, ensure_ascii=False, indent=2)
     clauses_text = "\n".join(f"[{c['no']}]{c['title']}\n{c['content']}" for c in state["clauses"])
-    result = chain.invoke({
-        "rules": rules_text,
-        "contract_type": state.get("contract_type", "其他"),
-        "clauses": clauses_text,
-    })
+    try:
+        result = chain.invoke({
+            "rules": rules_text,
+            "contract_type": state.get("contract_type", "其他"),
+            "clauses": clauses_text,
+        })
+    except Exception as e:
+        return {"error": f"风险审查失败（{type(e).__name__}）：{e}"}
     risks = [r.model_dump() for r in result.risks]
     return {"risks": risks}

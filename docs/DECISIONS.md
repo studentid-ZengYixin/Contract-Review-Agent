@@ -31,3 +31,14 @@
   - **理由**：PRD 4.6 约束"最多重试 2 次，超限降级不卡死"；折叠后条件边只需判断 needs_rework 一个布尔量
 - **决策**：反思回灌时把 `rework_reason` 传给 split/extract 的 prompt
   - **理由**：避免 temperature=0 下重跑结果不变，让循环真正有效
+
+## 2026-12-21 代码质量审查（对照 PRD/TECH 契约）
+
+- **修复**：parse 节点补异常捕获 + "换提取方式/编码重试"，解析失败返回 `error` 而非抛裸异常
+  - **理由**：原实现对不存在的文件、损坏 PDF、GBK 编码文本均抛裸异常，违反 TECH §6.3 与 PRD 4.2"解析失败换解析器重试"
+- **修复**：intent / split / extract / review 四个 LLM 节点补 try/except，调用失败写入 `state.error`
+  - **理由**：原实现 LLM 超时或 structured output 解析失败会抛裸异常中断整个图，违反 TECH §6.3
+- **修复**：reflect / report 补 error 短路（error 存在时返回 `{}`）
+  - **理由**：对齐 TECH §6.3"error 存在时后续节点直接短路"
+- **文档同步**：TECH.md 结构树补 intent.py；§3.2 条件边改为从 reflect 出发；§4 补 intent 节点节并重新编号
+  - **理由**：M1 引入的 intent 节点此前未在 TECH 结构树与节点设计章节体现，条件边代码示例也停留在旧版（从 review 出发）

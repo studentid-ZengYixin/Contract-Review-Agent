@@ -47,6 +47,7 @@ ContractGuard/
 │   │   ├── graph.py      # build_graph 编排
 │   │   └── nodes/
 │   │       ├── parse.py
+│   │       ├── intent.py
 │   │       ├── plan.py
 │   │       ├── split.py
 │   │       ├── extract.py
@@ -91,16 +92,19 @@ class ContractState(TypedDict, total=False):
 
 ### 3.2 图编排（app/agent/graph.py）
 
-节点：parse → plan → split → extract → review → [reflect 条件边] → report
+节点：parse → intent → plan → split → extract → review → reflect → [条件边] → report
 
 条件边规则（reflect）：
-- `needs_rework == True` 且 `review_attempts < 2` → 回 `split`（重切）
+- `needs_rework == True` → 回 `split`（重切）
 - 否则 → `report`
+
+> reflect 节点内部已维护 `review_attempts` 计数：质量不足且未超限时置 `needs_rework=True`；
+> 质量不足但已重做 2 次时置 `needs_rework=False`，从而降级走 report（不卡死）。
 
 ```python
 g.add_conditional_edges(
-    "review",
-    _route_after_review,     # 返回 "split" 或 "report"
+    "reflect",
+    _route_after_reflect,     # 返回 "split" 或 "report"
     {"split": "split", "report": "report"},
 )
 ```
@@ -119,9 +123,15 @@ g.add_conditional_edges(
 
 - 输入：`file_path`
 - 输出：`raw_text`
-- 支持 .pdf / .docx / .txt / .md；失败返回 `error`
+- 支持 .pdf / .docx / .txt / .md；解析失败先换提取方式/编码重试，仍失败返回 `error`（不抛裸异常）
 
-### 4.2 plan（LLM，structured output）
+### 4.2 intent（LLM，structured output）
+
+- 输入：`raw_text`（前 3000 字）
+- 输出：`contract_type` + `type_confidence`
+- 类型枚举：劳动合同、房屋租赁合同、买卖合同、服务合同、保密协议、借款合同、合伙协议、其他
+
+### 4.3 plan（LLM，structured output）
 
 Pydantic 输出：
 
@@ -132,7 +142,7 @@ class PlanResult(BaseModel):
     reason: str                   # 规划理由
 ```
 
-### 4.3 split（LLM，structured output）
+### 4.4 split（LLM，structured output）
 
 ```python
 class Clause(BaseModel):
@@ -141,11 +151,11 @@ class SplitResult(BaseModel):
     clauses: list[Clause]
 ```
 
-### 4.4 extract（LLM，structured output）
+### 4.5 extract（LLM，structured output）
 
 `Terms`：parties / amount / term / deposit / penalty / maintenance / termination / jurisdiction / confidentiality / non_compete（均字符串，缺失填"无"）
 
-### 4.5 review（LLM，structured output）
+### 4.6 review（LLM，structured output）
 
 ```python
 class RiskItem(BaseModel):
@@ -156,12 +166,12 @@ class ReviewResult(BaseModel):
     risks: list[RiskItem]
 ```
 
-### 4.6 reflect（无 LLM，规则判断）
+### 4.7 reflect（无 LLM，规则判断）
 
 - 判定 `needs_rework`：条款数异常、要素"无"占比过高、review 平均 confidence 过低
-- 维护 `review_attempts` 计数
+- 维护 `review_attempts` 计数（最多重做 2 次，超限降级走 report）
 
-### 4.7 report（无 LLM，格式化）
+### 4.8 report（无 LLM，格式化）
 
 - 按 high/medium/low 分组输出 Markdown
 

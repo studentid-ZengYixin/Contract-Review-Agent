@@ -5,6 +5,8 @@ LEVEL_LABELS = [("high", "高风险"), ("medium", "中风险"), ("low", "低风�
 
 
 def report_node(state: ContractState) -> dict:
+    if state.get("error"):
+        return {}
     risks = state.get("risks", [])
     high = [r for r in risks if r.get("level") == "high"]
     medium = [r for r in risks if r.get("level") == "medium"]
