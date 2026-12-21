@@ -1,0 +1,14 @@
+[project]
+name = "contract-guard"
+version = "0.1.0"
+description = "合同审查 Agent：多步任务 Agent + 运行时检测器 + 可量化评测"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "langgraph",
+    "langchain-openai",
+    "pypdf",
+    "python-docx",
+    "python-dotenv",
+    "pydantic",
+]

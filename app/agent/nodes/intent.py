@@ -1,0 +1,24 @@
+"""intent 节点：合同类型识别"""
+from langchain_core.prompts import ChatPromptTemplate
+from pydantic import BaseModel, Field
+
+from app.agent.state import ContractState
+
+
+class IntentResult(BaseModel):
+    contract_type: str = Field(description="合同类型，从枚举中选择：劳动合同、房屋租赁合同、买卖合同、服务合同、保密协议、借款合同、合伙协议、其他")
+    confidence: float = Field(description="识别置信度，0-1")
+
+
+INTENT_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", "你是合同类型识别专家。根据合同内容判断其类型，从枚举中选择最匹配的一项：劳动合同、房屋租赁合同、买卖合同、服务合同、保密协议、借款合同、合伙协议、其他。"),
+    ("human", "{text}"),
+])
+
+
+def intent_node(state: ContractState, chain) -> dict:
+    if state.get("error"):
+        return {}
+    # 只取前 3000 字，足够判断类型
+    result = chain.invoke({"text": state["raw_text"][:3000]})
+    return {"contract_type": result.contract_type, "type_confidence": result.confidence}

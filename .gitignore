@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 环境与密钥
+.env
+
+# 数据与产物
+*.db
+*.sqlite3
+uploads/
+outputs/
+*.log
+
+# 系统
+.DS_Store
+Thumbs.db

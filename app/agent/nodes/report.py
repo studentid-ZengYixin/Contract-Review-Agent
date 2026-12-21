@@ -1,0 +1,39 @@
+"""report 节点：审查报告生成（纯格式化，不依赖 LLM）"""
+from app.agent.state import ContractState
+
+LEVEL_LABELS = [("high", "高风险"), ("medium", "中风险"), ("low", "低风险")]
+
+
+def report_node(state: ContractState) -> dict:
+    risks = state.get("risks", [])
+    high = [r for r in risks if r.get("level") == "high"]
+    medium = [r for r in risks if r.get("level") == "medium"]
+    low = [r for r in risks if r.get("level") == "low"]
+
+    lines = [
+        "# 合同审查报告",
+        "",
+        "## 一、合同概况",
+        f"- 合同类型：{state.get('contract_type', '未知')}",
+        f"- 风险点统计：高风险 {len(high)} 项，中风险 {len(medium)} 项，低风险 {len(low)} 项",
+    ]
+
+    grouped = [("高风险", high), ("中风险", medium), ("低风险", low)]
+    for label, items in grouped:
+        if not items:
+            continue
+        lines.append("")
+        lines.append(f"## {label}（{len(items)} 项）")
+        for i, r in enumerate(items, 1):
+            lines.append("")
+            lines.append(f"### {label} {i}：{r.get('risk_type', '')}")
+            lines.append(f"- 条款位置：{r.get('clause_ref', '')}")
+            lines.append(f"- 条款原文：{r.get('clause_text', '')}")
+            lines.append(f"- 风险说明：{r.get('reason', '')}")
+            lines.append(f"- 法律依据：{r.get('legal_basis', '')}")
+            lines.append(f"- 修改建议：{r.get('suggestion', '')}")
+
+    if not risks:
+        lines += ["", "## 二、审查结果", "未发现明显风险点。"]
+
+    return {"report": "\n".join(lines)}
