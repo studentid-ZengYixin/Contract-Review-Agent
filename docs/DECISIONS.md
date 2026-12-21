@@ -101,3 +101,16 @@
   - 正常调用 32 条误拦 0 条，误报率 **0%**（≤5%）
   - 延迟：正常放行 avg 0.0013 ms / 越权拦截 avg 0.0055 ms / max 0.0616 ms（目标 <10 ms）
   - 验收判定：拦截率 100% PASS、误报率 0% PASS、单次拦截 <10 ms PASS
+
+## 2026-12-21 端到端实测修复（reflect 死循环 + 结构化输出兜底）
+
+- **Bug（严重）**：reflect 回灌循环中若某节点出错（state.error），extract/review/reflect 都短路返回 `{}`，
+  `needs_rework` 保留上一轮的 `True`，条件边 `_route_after_reflect` 继续回灌 split → 死循环直到 LangGraph 递归上限（10007 步）
+  - **触发场景**：反思重做第 3 轮 split 偶发结构化输出解析失败时复现（试跑反思演示合同时发现）
+  - **修复**：`_route_after_reflect` 优先判断 `state.error` 直接走 report；`reflect_node` 在 error 时显式返回 `needs_rework=False`（双保险）
+  - **回归测试**：`tests/test_reflect.py`（错误分支路由、最大重试降级）
+- **加固**：DeepSeek 结构化输出偶发返回 markdown 代码围栏（```json ... ```），直接 `with_structured_output` 抛 ValidationError
+  - **修复**：`app/llm.py` 新增 `structured_chain()`（`include_raw=True`，解析失败时剥围栏后按 schema 重新校验）+ `strip_code_fence()` / `parse_structured_text()`；graph 的 5 个 LLM 链统一改用
+  - **测试**：`tests/test_llm_parse.py`
+- **新增反思演示合同**：`samples/反思重做演示合同.txt`（仅 1 条条款 < 3，触发 reflect 回灌 2 次后降级出报告）
+  - **实测**：attempts=2、耗时 11.9s、正常出报告（rework_reason：切分条款过少 1 条 < 3）

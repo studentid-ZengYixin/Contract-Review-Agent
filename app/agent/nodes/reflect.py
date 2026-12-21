@@ -14,7 +14,8 @@ MIN_AVG_CONFIDENCE = 0.5  # 风险平均置信度下限
 
 def reflect_node(state: ContractState) -> dict:
     if state.get("error"):
-        return {}
+        # 出错时显式清除 needs_rework，避免条件边继续回灌 split 形成死循环
+        return {"needs_rework": False}
     clauses = state.get("clauses", [])
     terms = state.get("terms") or {}
     risks = state.get("risks", [])

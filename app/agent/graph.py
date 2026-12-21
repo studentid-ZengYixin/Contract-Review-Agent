@@ -13,13 +13,19 @@ from app.agent.nodes.report import report_node
 from app.agent.nodes.review import REVIEW_PROMPT, ReviewResult, review_node
 from app.agent.nodes.split import SPLIT_PROMPT, SplitResult, split_node
 from app.agent.state import ContractState
-from app.llm import get_llm
+from app.llm import get_llm, structured_chain
 from app.services import audit
 from app.services.rules import load_rules
 
 
 def _route_after_reflect(state: ContractState) -> str:
-    """反思条件边：需回灌则重切，否则出报告"""
+    """反思条件边：需回灌则重切，否则出报告。
+
+    注意：error 是短路信号（各节点遇到 error 直接返回 {}），必须优先走 report 结束，
+    否则上一轮遗留的 needs_rework=True 会让条件边在出错后无限回到 split（死循环）。
+    """
+    if state.get("error"):
+        return "report"
     return "split" if state.get("needs_rework") else "report"
 
 
@@ -39,11 +45,11 @@ def build_graph():
     llm = get_llm()
     rules = load_rules()
 
-    intent_chain = INTENT_PROMPT | llm.with_structured_output(IntentResult)
-    plan_chain = PLAN_PROMPT | llm.with_structured_output(PlanResult)
-    split_chain = SPLIT_PROMPT | llm.with_structured_output(SplitResult)
-    extract_chain = EXTRACT_PROMPT | llm.with_structured_output(Terms)
-    review_chain = REVIEW_PROMPT | llm.with_structured_output(ReviewResult)
+    intent_chain = structured_chain(INTENT_PROMPT, IntentResult, llm)
+    plan_chain = structured_chain(PLAN_PROMPT, PlanResult, llm)
+    split_chain = structured_chain(SPLIT_PROMPT, SplitResult, llm)
+    extract_chain = structured_chain(EXTRACT_PROMPT, Terms, llm)
+    review_chain = structured_chain(REVIEW_PROMPT, ReviewResult, llm)
 
     g = StateGraph(ContractState)
     g.add_node("parse", _instrument("parse", parse_node))
