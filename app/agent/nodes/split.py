@@ -3,6 +3,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
+from app.llm import invoke_with_retry
 
 
 class Clause(BaseModel):
@@ -26,9 +27,8 @@ def split_node(state: ContractState, chain) -> dict:
         return {}
     rework_reason = state.get("rework_reason")
     hint = f"（上一轮切分质量不足，原因：{rework_reason}，请重新切分并改进切分质量）" if rework_reason else ""
-    try:
-        result = chain.invoke({"text": state["raw_text"], "rework_hint": hint})
-    except Exception as e:
-        return {"error": f"条款切分失败（{type(e).__name__}）：{e}"}
+    result, err = invoke_with_retry(chain, {"text": state["raw_text"], "rework_hint": hint})
+    if err:
+        return {"error": f"条款切分失败（{type(err).__name__}）：{err}"}
     clauses = [c.model_dump() for c in result.clauses]
     return {"clauses": clauses}

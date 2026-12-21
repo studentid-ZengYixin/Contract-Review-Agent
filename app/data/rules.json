@@ -98,5 +98,165 @@
     "match_hint": "租赁物维修责任主体未约定或约定由承租人承担全部维修责任",
     "legal_basis": "《民法典》第712条：出租人应当履行租赁物的维修义务，但当事人另有约定的除外",
     "suggestion": "明确出租人与承租人各自的维修责任范围"
+  },
+  {
+    "rule_id": "R011",
+    "rule_name": "利润分配与亏损分担不明确",
+    "risk_type": "利润分配",
+    "level": "high",
+    "applicable_types": ["合伙协议"],
+    "match_hint": "未约定利润分配比例或亏损分担办法，或表述模糊",
+    "legal_basis": "《民法典》第971条：合伙的利润分配和亏损分担，按照合伙合同的约定办理",
+    "suggestion": "明确利润分配比例与亏损分担办法"
+  },
+  {
+    "rule_id": "R012",
+    "rule_name": "退伙与清算条款缺失",
+    "risk_type": "退伙清算",
+    "level": "medium",
+    "applicable_types": ["合伙协议"],
+    "match_hint": "未约定退伙条件、财产份额处理或合伙终止清算办法",
+    "legal_basis": "《民法典》合伙合同章：合伙人退伙与合伙终止应当依法进行清算",
+    "suggestion": "补充退伙条件、财产份额结算与合伙终止清算条款"
+  },
+  {
+    "rule_id": "R013",
+    "rule_name": "出资约定不明确",
+    "risk_type": "出资",
+    "level": "medium",
+    "applicable_types": ["合伙协议"],
+    "match_hint": "出资方式、数额、缴付期限约定缺失或模糊",
+    "legal_basis": "《民法典》第968条：合伙人应当按照约定的出资方式、数额和缴付期限履行出资义务",
+    "suggestion": "明确各合伙人的出资方式、数额与缴付期限"
+  },
+  {
+    "rule_id": "R014",
+    "rule_name": "质量标准不明确",
+    "risk_type": "质量标准",
+    "level": "medium",
+    "applicable_types": ["买卖合同"],
+    "match_hint": "未约定货物质量标准或验收标准",
+    "legal_basis": "《民法典》第511条：质量要求不明确的，按照强制性国家标准履行",
+    "suggestion": "明确货物质量标准与验收方式"
+  },
+  {
+    "rule_id": "R015",
+    "rule_name": "交付与验收条款缺失",
+    "risk_type": "交付验收",
+    "level": "medium",
+    "applicable_types": ["买卖合同"],
+    "match_hint": "未约定交付时间、地点、方式或验收期限",
+    "legal_basis": "《民法典》第603条：出卖人应当按照约定的地点交付标的物",
+    "suggestion": "明确交付时间、地点、方式与验收期限"
+  },
+  {
+    "rule_id": "R016",
+    "rule_name": "付款期限不明确",
+    "risk_type": "付款期限",
+    "level": "low",
+    "applicable_types": ["买卖合同", "服务合同"],
+    "match_hint": "付款时间、方式约定缺失或模糊",
+    "legal_basis": "《民法典》第628条：买受人应当按照约定的时间支付价款",
+    "suggestion": "明确付款时间与方式"
+  },
+  {
+    "rule_id": "R017",
+    "rule_name": "服务范围与验收标准模糊",
+    "risk_type": "服务范围",
+    "level": "medium",
+    "applicable_types": ["服务合同"],
+    "match_hint": "服务内容、成果形式、验收标准约定模糊",
+    "legal_basis": "《民法典》第510条：合同生效后，当事人就质量等内容没有约定或约定不明确的，可以协议补充",
+    "suggestion": "明确服务范围、成果形式与验收标准"
+  },
+  {
+    "rule_id": "R018",
+    "rule_name": "成果知识产权归属缺失",
+    "risk_type": "成果归属",
+    "level": "medium",
+    "applicable_types": ["服务合同"],
+    "match_hint": "服务过程中产生的成果、知识产权归属未约定",
+    "legal_basis": "《民法典》合同编：合同履行产生的成果与知识产权归属可以依约确定",
+    "suggestion": "明确成果与知识产权的归属及使用权限"
+  },
+  {
+    "rule_id": "R019",
+    "rule_name": "还款期限不明确",
+    "risk_type": "还款期限",
+    "level": "medium",
+    "applicable_types": ["借款合同"],
+    "match_hint": "未约定还款期限或约定模糊",
+    "legal_basis": "《民法典》第675条：借款人应当按照约定的期限返还借款",
+    "suggestion": "明确还款期限"
+  },
+  {
+    "rule_id": "R020",
+    "rule_name": "逾期利息约定缺失",
+    "risk_type": "逾期利息",
+    "level": "low",
+    "applicable_types": ["借款合同"],
+    "match_hint": "未约定逾期利息或逾期还款责任",
+    "legal_basis": "《民法典》第676条：借款人未按照约定的期限返还借款的，应当按照约定或者国家有关规定支付逾期利息",
+    "suggestion": "补充逾期利息与逾期还款责任约定"
+  },
+  {
+    "rule_id": "R021",
+    "rule_name": "担保条款缺失",
+    "risk_type": "担保",
+    "level": "medium",
+    "applicable_types": ["借款合同"],
+    "match_hint": "大额借款未约定担保方式或担保人",
+    "legal_basis": "《民法典》第686条：保证的方式包括一般保证和连带责任保证",
+    "suggestion": "补充担保条款，明确担保方式与担保人责任"
+  },
+  {
+    "rule_id": "R022",
+    "rule_name": "转租与装修约定缺失",
+    "risk_type": "转租装修",
+    "level": "low",
+    "applicable_types": ["房屋租赁合同"],
+    "match_hint": "转租、装修是否允许未约定",
+    "legal_basis": "《民法典》第716条：承租人经出租人同意，可以将租赁物转租给第三人",
+    "suggestion": "明确转租与装修是否允许及相应条件"
+  },
+  {
+    "rule_id": "R023",
+    "rule_name": "租金支付与逾期责任不明确",
+    "risk_type": "租金支付",
+    "level": "low",
+    "applicable_types": ["房屋租赁合同"],
+    "match_hint": "租金支付时间、方式及逾期责任约定缺失",
+    "legal_basis": "《民法典》第721条：承租人应当按照约定的期限支付租金",
+    "suggestion": "明确租金支付时间、方式与逾期责任"
+  },
+  {
+    "rule_id": "R024",
+    "rule_name": "试用期约定违法",
+    "risk_type": "试用期",
+    "level": "high",
+    "applicable_types": ["劳动合同"],
+    "match_hint": "试用期超过法定上限或约定多次试用期",
+    "legal_basis": "《劳动合同法》第19条：试用期最长不得超过六个月，同一用人单位与同一劳动者只能约定一次试用期",
+    "suggestion": "将试用期调整至法定范围，且仅约定一次"
+  },
+  {
+    "rule_id": "R025",
+    "rule_name": "社保缴纳缺失",
+    "risk_type": "社保",
+    "level": "high",
+    "applicable_types": ["劳动合同"],
+    "match_hint": "未约定或规避社会保险缴纳义务",
+    "legal_basis": "《社会保险法》第58条：用人单位应当自用工之日起三十日内为职工申请办理社会保险登记",
+    "suggestion": "依法为劳动者缴纳社会保险"
+  },
+  {
+    "rule_id": "R026",
+    "rule_name": "加班工资约定缺失",
+    "risk_type": "加班工资",
+    "level": "medium",
+    "applicable_types": ["劳动合同"],
+    "match_hint": "未约定加班工资标准或约定低于法定标准",
+    "legal_basis": "《劳动法》第44条：安排延长工作时间的，支付不低于工资百分之一百五十的报酬",
+    "suggestion": "明确加班工资标准，不低于法定标准"
   }
 ]

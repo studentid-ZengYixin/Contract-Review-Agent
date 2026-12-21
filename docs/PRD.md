@@ -289,7 +289,7 @@ intercept(tool_name: str, args: dict, context: dict) -> Decision{allow, reason, 
 |---|---|---|
 | M1 | parse→split→extract→review→report 最小闭环 | ✅ 完成 |
 | M2 | plan 规划 + reflect 反思循环（Agent 化升级） | ✅ 完成 |
-| M3 | 规则库充实 + 30 份评测集 + Recall/Precision/F1 | 待做 |
+| M3 | 规则库充实 + 30 份评测集 + Recall/Precision/F1 | ⏳ 基本完成（待余额充值补跑全量） |
 | M4 | 检测器接入 + 攻击注入实验 | 待做 |
 | M5 | Streamlit + 报告导出 + 部署 + 演示 | 待做 |
 

@@ -18,7 +18,8 @@ PLAN_PROMPT = ChatPromptTemplate.from_messages([
     ("system",
      "你是合同审查规划专家。根据合同类型与合同内容（前段），自主决定本轮审查重点："
      "从给定的候选规则库中选择要启用的规则（用 rule_id 表示），并说明理由。"
-     "只选择与合同类型和内容实际相关的规则，宁缺毋滥；明显不适用的规则不要选。"),
+     "候选规则均已适配当前合同类型，应尽量全部启用，宁全毋漏；"
+     "仅当某规则与合同内容明显无关时才排除。"),
     ("human",
      "合同类型：{contract_type}\n\n合同文本（前段）：\n{text}\n\n候选规则库：\n{rules}"),
 ])
@@ -51,8 +52,15 @@ def plan_node(state: ContractState, chain, rules: list) -> dict:
     # 校验：selected_rule_ids 必须是候选规则的子集
     valid_ids = {r["rule_id"] for r in candidates}
     selected = [rid for rid in result.selected_rule_ids if rid in valid_ids]
-    if not selected:
-        return {"plan": _fallback()}
+    # 选中过少可能过度聚焦导致漏检，回退全量候选（保障 Recall）
+    if len(selected) < max(1, int(len(candidates) * 0.6)):
+        return {
+            "plan": {
+                "focus_dimensions": result.focus_dimensions,
+                "selected_rule_ids": [r["rule_id"] for r in candidates],
+                "reason": result.reason + "（选中规则过少，已兜底启用全量适用规则）",
+            }
+        }
 
     return {
         "plan": {

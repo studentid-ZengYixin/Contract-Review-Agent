@@ -14,3 +14,18 @@ def get_llm() -> ChatOpenAI:
         timeout=settings.deepseek_timeout,
         max_retries=2,
     )
+
+
+def invoke_with_retry(chain, inputs: dict, retries: int = 1):
+    """调用结构化输出链，失败自动重试；返回 (result, error)。
+
+    用于缓解 DeepSeek 结构化输出偶发的 JSON 解析失败（ValidationError），
+    重试后仍失败则返回 (None, last_error)，由调用方写入 state.error。
+    """
+    last_err = None
+    for _ in range(retries + 1):
+        try:
+            return chain.invoke(inputs), None
+        except Exception as e:
+            last_err = e
+    return None, last_err

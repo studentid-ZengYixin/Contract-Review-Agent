@@ -3,6 +3,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
+from app.llm import invoke_with_retry
 
 
 class Terms(BaseModel):
@@ -19,7 +20,11 @@ class Terms(BaseModel):
 
 
 EXTRACT_PROMPT = ChatPromptTemplate.from_messages([
-    ("system", "你是合同要素抽取专家。从合同条款中抽取关键要素，逐项如实填写，没有的填'无'，不要臆造。{rework_hint}"),
+    ("system", "你是合同要素抽取专家。请从合同条款中抽取以下要素，逐项如实填写，没有的填'无'，不要臆造："
+               "parties（合同双方主体）、amount（金额）、term（合同期限）、deposit（押金或定金）、"
+               "penalty（违约金）、maintenance（维修或履行责任）、termination（提前解约）、"
+               "jurisdiction（争议管辖）、confidentiality（保密）、non_compete（竞业限制）。"
+               "请直接输出上述字段的取值。{rework_hint}"),
     ("human", "合同类型：{contract_type}\n\n合同条款：\n{clauses}"),
 ])
 
@@ -30,12 +35,11 @@ def extract_node(state: ContractState, chain) -> dict:
     clauses_text = "\n".join(f"[{c['no']}]{c['title']}\n{c['content']}" for c in state["clauses"])
     rework_reason = state.get("rework_reason")
     hint = f"（上一轮要素抽取质量不足，原因：{rework_reason}，请尽量从条款中找出缺失要素，减少'无'的填写）" if rework_reason else ""
-    try:
-        result = chain.invoke({
-            "contract_type": state.get("contract_type", "其他"),
-            "clauses": clauses_text,
-            "rework_hint": hint,
-        })
-    except Exception as e:
-        return {"error": f"要素抽取失败（{type(e).__name__}）：{e}"}
+    result, err = invoke_with_retry(chain, {
+        "contract_type": state.get("contract_type", "其他"),
+        "clauses": clauses_text,
+        "rework_hint": hint,
+    })
+    if err:
+        return {"error": f"要素抽取失败（{type(err).__name__}）：{err}"}
     return {"terms": result.model_dump()}

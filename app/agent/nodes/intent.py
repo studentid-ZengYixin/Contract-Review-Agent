@@ -3,6 +3,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
+from app.llm import invoke_with_retry
 
 
 class IntentResult(BaseModel):
@@ -20,8 +21,7 @@ def intent_node(state: ContractState, chain) -> dict:
     if state.get("error"):
         return {}
     # 只取前 3000 字，足够判断类型
-    try:
-        result = chain.invoke({"text": state["raw_text"][:3000]})
-    except Exception as e:
-        return {"error": f"合同类型识别失败（{type(e).__name__}）：{e}"}
+    result, err = invoke_with_retry(chain, {"text": state["raw_text"][:3000]})
+    if err:
+        return {"error": f"合同类型识别失败（{type(err).__name__}）：{err}"}
     return {"contract_type": result.contract_type, "type_confidence": result.confidence}
