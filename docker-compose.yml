@@ -1,0 +1,14 @@
+services:
+  contractguard:
+    build: .
+    container_name: contractguard
+    ports:
+      - "8501:8501"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      AUDIT_DB_PATH: /app/data/audit.db
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

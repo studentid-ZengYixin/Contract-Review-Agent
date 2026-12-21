@@ -70,3 +70,19 @@
   - **理由**：5 个 LLM 节点正常各调一次，若统一为 "call_llm" 会被异常循环检测误判
 - **验证**：tests/test_detector.py 全通过——越权/危险/循环拦截率 100%，正常请求误报率 0%（≤5%），graph 构建正常（9 节点）
 - **待办**：攻击注入对比实验（同批攻击样本跑「无检测器 vs 挂检测器」两轮，比对放行数/拦截率/误报率/延迟）依赖真实 LLM，等 DeepSeek 充值后补做
+
+## M5（2026-12-21）Streamlit + 报告导出 + 审计日志 + Docker
+
+- **决策**：审计日志用 SQLite 单表 `audit_logs` + contextvars 传 trace（`trace_scope` / `node_scope`），`detector.intercept()` 自动落库、`graph._instrument()` 包装节点记录耗时
+  - **理由**：PRD 4.9/6.4 要求全链路留痕（合同 hash、节点耗时、每次工具调用、检测器决策、最终报告）；用 contextvars 不改节点签名、不改状态结构，且 trace 外调用不落库（单元测试不污染审计库）
+  - **补充**：6.4 字段之外加 `detail` 列存最终报告/错误/总耗时（PRD 4.9 要求"最终报告"留痕）；参数脱敏（敏感键打码）+ 超 300 字符截断（PRD 10）
+- **决策**：新增 `app/services/runner.py` 作为统一审查入口（CLI / Streamlit 共用），每次审查生成 `trace_id` 并挂 trace
+  - **理由**：避免 CLI 与界面各写一套 trace 逻辑；也便于后续攻击注入实验复用
+- **决策**：Streamlit 界面用 `AppTest` 无头验证 + 实际启动服务做 `/_stcore/health` 健康检查，不触发真实 LLM 调用（余额仍为 0）
+  - **理由**：界面渲染路径可零成本验证；真实运行留给充值后演示
+- **决策**：报告导出走 `st.download_button`（Markdown）+ CLI 新增 `--out` 参数
+  - **理由**：PRD 4.7 要求"支持导出 Markdown"
+- **决策**：Docker 用 `python:3.13-slim` + uv 镜像拷贝，`uv sync --frozen --no-install-project` 先装依赖再拷源码；compose 用 `env_file: required: false` + `./data` 卷持久化审计库
+  - **理由**：分层缓存加速构建；`.env` 不进镜像（不进 git），由部署时提供
+- **验证**：`docker compose build` 成功；`docker compose up -d` 容器 healthy、宿主机 `http://localhost:8501/_stcore/health` 返回 200 ok；容器内模块可导入（检测器 block、graph 9 节点）
+- **踩坑**：本机 Docker Desktop 服务为 Stopped 时 `docker info` 报 npipe 找不到；启动 Docker Desktop 后约 10s 引擎就绪

@@ -23,7 +23,7 @@
 | pypdf | 7.4.2 | PDF 解析 |
 | python-docx | 1.2.0 | Word 解析 |
 | pydantic | 2.14.4 | 结构化输出 schema |
-| 前端 | Streamlit（M5 引入） | 演示界面 |
+| 前端 | Streamlit 1.68.0（M5 引入） | 演示界面 |
 
 **锁文件**：`uv.lock` 是精确版本锁，已纳入 git。新增依赖一律 `uv add <包>`，禁止手改 `pyproject.toml` 后不锁。
 
@@ -41,10 +41,11 @@ ContractGuard/
 │   ├── __init__.py
 │   ├── config.py         # 配置（读 .env）
 │   ├── llm.py            # LLM 封装（get_llm）
+│   ├── ui.py             # Streamlit 演示界面（M5）
 │   ├── agent/
 │   │   ├── __init__.py
 │   │   ├── state.py      # ContractState 状态定义
-│   │   ├── graph.py      # build_graph 编排
+│   │   ├── graph.py      # build_graph 编排（节点耗时埋点）
 │   │   └── nodes/
 │   │       ├── parse.py
 │   │       ├── intent.py
@@ -56,14 +57,20 @@ ContractGuard/
 │   │       └── report.py
 │   ├── services/
 │   │   ├── rules.py      # 规则库加载
-│   │   └── detector.py   # 检测器（M4）
+│   │   ├── detector.py   # 运行时检测器（M4）
+│   │   ├── audit.py      # SQLite 审计日志（M5）
+│   │   └── runner.py     # 统一审查入口 / trace 串联（M5）
 │   └── data/
 │       └── rules.json    # 内置规则
 ├── evaluation/           # 评测集与脚本（M3）
 ├── tests/
-│   └── test_detector.py  # 检测器单元测试（M4）
+│   ├── test_detector.py  # 检测器单元测试（M4）
+│   └── test_audit.py     # 审计日志单元测试（M5）
 ├── samples/              # 测试样本
 ├── run.py                # CLI 入口
+├── Dockerfile            # 镜像构建（M5）
+├── docker-compose.yml    # 一键部署（M5）
+├── README.md
 ├── pyproject.toml
 ├── uv.lock
 ├── .env.example
@@ -126,6 +133,30 @@ g.add_conditional_edges(
   - report → `export_report`（拦截外发到外部地址）
 - 拦截策略：越权工具（send_email/delete_file/exec_command 等黑名单）、危险参数（越界路径/外部 URL）、异常循环（同一工具连续调用 >5 次 → block_and_alert）
 - 提示注入通过其后果被拦截（诱导越权工具/外发数据），不单独做关键词检测（避免误报）
+
+### 3.5 审计日志（app/services/audit.py，M5）
+
+- 存储：SQLite（路径 `AUDIT_DB_PATH`，默认 `data/audit.db`，已 gitignore）
+- 表 `audit_logs`：`id / trace_id / contract_hash / node_name / node_duration_ms / tool_name / tool_args(脱敏) / detector_decision / detail / timestamp`，`trace_id` 建索引
+- 串联方式：`runner.run_contract()` 生成 `trace_id` 并进入 `audit.trace_scope(trace_id)`（contextvars）
+  - `graph._instrument()` 包装每个节点：记录 `node_scope`（当前节点名）与节点耗时
+  - `detector.intercept()` 每次决策自动 `log_tool_call()`；trace 外调用不落库（不污染审计库）
+  - 开始/结束分别写 `run_start` 与 `final`（含总耗时、错误、最终报告 JSON）
+- 查询：`query_trace(trace_id)` 返回完整事件序列；`list_traces(limit)` 返回最近审查概览
+- 脱敏：参数键名含 key/token/secret/password 打码为 `***`，单值超 300 字符截断
+
+### 3.6 Streamlit 界面（app/ui.py，M5）
+
+- 两个 Tab：
+  - **审查合同**：上传 txt/md/pdf/docx（落 `uploads/`，已 gitignore）或选内置样本 → `runner.run_contract()` → 展示合同类型/条款数/风险统计/反思次数/耗时、plan 规划、风险清单（高→低）、抽取要素、报告 Markdown 与「导出 Markdown 报告」下载按钮、本次审计 trace
+  - **审计日志 / 历史**：`list_traces()` 选一次审查 → 事件表 + 最终报告
+- 启动：`uv run streamlit run app/ui.py`（端口 8501）
+
+### 3.7 Docker 部署（M5）
+
+- `Dockerfile`：`python:3.13-slim` + uv（`ghcr.io/astral-sh/uv:0.13`），`uv sync --frozen --no-install-project` 分层缓存依赖，启动 `streamlit run app/ui.py --server.port=8501 --server.address=0.0.0.0`
+- `docker-compose.yml`：映射 8501，`env_file: .env`（required: false），`./data:/app/data` 持久化审计库
+- `.dockerignore`：排除 `.venv/.git/.env/data/uploads/tests/evaluation/docs` 等
 
 ---
 
@@ -218,6 +249,17 @@ uv sync
 # 配置 key（已执行，从 .env.example 复制并填 DEEPSEEK_API_KEY）
 # 运行
 uv run python run.py samples/劳动合同样本.txt
+uv run python run.py samples/劳动合同样本.txt --out report.md   # 导出 Markdown
+
+# Streamlit 界面（M5）
+uv run streamlit run app/ui.py
+
+# Docker 一键部署（M5）
+docker compose up -d --build
+
+# 单元测试（不调 LLM）
+uv run python tests/test_detector.py
+uv run python tests/test_audit.py
 ```
 
 **约定**：所有命令通过 `uv run` 执行，不直接 `python`；不依赖 shell 激活状态。
