@@ -16,6 +16,7 @@
   - **理由**：避免与法律系统功能重叠
 - **环境记录**：`uv sync` 解析到 CPython 3.15.3；关键依赖 langgraph 1.3.5 / langchain-openai 1.8.11 / langchain-core 1.9.6 / pypdf 7.4.2 / python-docx 1.2.0 / pydantic 2.14.4
 - **环境记录**：DeepSeek key 从法律项目 `.env` 复用，写入本项目 `.env`（变量名映射 LLM_API_KEY→DEEPSEEK_API_KEY）
+  - **更新（2026-12-21）**：已更换为独立的 DeepSeek key，不再与法律咨询项目共用
 
 ## M2（2026-12-21）plan 规划 + reflect 反思循环
 
