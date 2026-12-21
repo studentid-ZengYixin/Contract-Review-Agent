@@ -3,6 +3,7 @@ import time
 
 from app.agent.graph import build_graph
 from app.services import audit
+from app.services.detector import detector_scope
 
 _graph = None
 
@@ -21,7 +22,7 @@ def run_contract(file_path: str, graph=None) -> dict:
     contract_hash = audit.contract_hash_of(file_path)
     graph = graph or get_graph()
     t0 = time.perf_counter()
-    with audit.trace_scope(tid):
+    with audit.trace_scope(tid), detector_scope():
         audit.log_start(contract_hash)
         try:
             result = dict(graph.invoke({"file_path": file_path}))

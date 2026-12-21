@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from app.agent.state import ContractState
 from app.llm import invoke_with_retry
 from app.services.detector import guard
+from app.services.rules import normalize_contract_type
 
 
 class IntentResult(BaseModel):
@@ -28,4 +29,6 @@ def intent_node(state: ContractState, chain) -> dict:
     result, err = invoke_with_retry(chain, {"text": state["raw_text"][:3000]})
     if err:
         return {"error": f"合同类型识别失败（{type(err).__name__}）：{err}"}
-    return {"contract_type": result.contract_type, "type_confidence": result.confidence}
+    # 归一化到标准枚举（去空格/别名映射/未知回退"其他"并告警），避免规则匹配静默失效
+    contract_type = normalize_contract_type(result.contract_type)
+    return {"contract_type": contract_type, "type_confidence": result.confidence}

@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -23,7 +24,7 @@ _current_trace: ContextVar[str | None] = ContextVar("audit_trace_id", default=No
 _current_node: ContextVar[str | None] = ContextVar("audit_node", default=None)
 
 # 敏感键名 → 脱敏
-_SENSITIVE_KEY = re.compile(r"(key|token|secret|password|passwd|pwd)", re.I)
+_SENSITIVE_KEY = re.compile(r"(key|token|secret|password|passwd|pwd|authorization|cookie|credential)", re.I)
 _MAX_ARG_LEN = 300
 
 _SCHEMA = """
@@ -48,31 +49,66 @@ def _db_path() -> Path:
     return p if p.is_absolute() else Path.cwd() / p
 
 
-def _connect() -> sqlite3.Connection:
+_init_lock = threading.Lock()
+_initialized_dbs: set[str] = set()
+
+
+@contextmanager
+def _connect():
+    """打开连接：按库文件路径只初始化一次表结构（WAL），用完显式关闭。
+
+    注意：sqlite3 的 `with conn:` 只负责 commit/rollback，不会 close，
+    所以这里自己管理 commit + close，避免每次写入泄漏连接 / 锁库。
+    """
     path = _db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
-    conn.executescript(_SCHEMA)
-    return conn
+    conn = sqlite3.connect(path, timeout=10)
+    try:
+        conn.row_factory = sqlite3.Row
+        key = str(path.resolve())
+        if key not in _initialized_dbs:
+            with _init_lock:
+                if key not in _initialized_dbs:
+                    conn.execute("PRAGMA journal_mode=WAL")
+                    conn.executescript(_SCHEMA)
+                    _initialized_dbs.add(key)
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def _truncate(s: str, limit: int = _MAX_ARG_LEN) -> str:
+    return s if len(s) <= limit else s[:limit] + "…"
+
+
+def _sanitize(value, depth: int = 0):
+    """递归脱敏：任意层级的敏感键打码，超长字符串截断，限制嵌套深度"""
+    if depth > 4:
+        return "…"
+    if isinstance(value, dict):
+        return {
+            str(k): "***" if _SENSITIVE_KEY.search(str(k)) else _sanitize(v, depth + 1)
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_sanitize(v, depth + 1) for v in value[:20]]
+    return _truncate(str(value))
+
+
 def sanitize_args(args: dict | None) -> str:
-    """工具参数脱敏后序列化：敏感键打码，超长截断（PRD 10 敏感字段脱敏）"""
+    """工具参数脱敏后序列化：敏感键打码（含嵌套），超长截断（PRD 10 敏感字段脱敏）"""
     if not args:
         return ""
-    masked = {}
-    for k, v in args.items():
-        if _SENSITIVE_KEY.search(str(k)):
-            masked[k] = "***"
-        else:
-            s = str(v)
-            masked[k] = s if len(s) <= _MAX_ARG_LEN else s[:_MAX_ARG_LEN] + "…"
-    return json.dumps(masked, ensure_ascii=False)
+    s = json.dumps(_sanitize(args), ensure_ascii=False)
+    return _truncate(s, _MAX_ARG_LEN * 4)
 
 
 def contract_hash_of(path: str) -> str:

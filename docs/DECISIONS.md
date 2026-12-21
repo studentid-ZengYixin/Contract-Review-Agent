@@ -130,3 +130,23 @@
   - **如实解读**：plan 因"宁全毋漏"+60% 兜底已近似全量适用规则，当前无指标增益且多一次 LLM 调用；reflect 在本评测集指标基本持平，价值在质量兜底/降级不卡死（30 份中 8 份触发重做）。后续：plan 做更精准规则筛选、reflect 收紧触发阈值；消融结论已写入 README「已知局限」
 - **README 改版**：顶部一句话定位 + 4 个量化成果 + 界面截图（`docs/screenshots/` 5 张，来自真实运行反思演示合同）+ 架构 mermaid + 评测/攻击/消融三张表 + 隐私与免责声明 + 已知局限
 - **免责声明**：报告末尾与 Streamlit 页脚均加"AI 辅助生成，不构成法律意见"
+
+## 2026-12-21 代码审查整改（外部评审问题清单逐条核对）
+
+**采纳并修复（代码 bug / 可信度口径）**
+- **audit 连接泄漏**：`with sqlite3.connect()` 只 commit 不 close → 改为 contextmanager 显式 `commit/rollback/close`，表结构按库路径只初始化一次 + `PRAGMA journal_mode=WAL`；`sanitize_args` 改为递归脱敏（嵌套 dict/list、敏感键新增 authorization/cookie/credential、限制深度与长度）
+- **检测器全局单例状态污染**：删除模块级 `_detector`，改为 `detector_scope()`（ContextVar）每次 `run_contract` 绑定独立 `RuntimeDetector`，Streamlit 多会话/并发互不干扰，且不破坏 PRD 7.1 模块级 `intercept/guard` 接口（scope 外退化为一次性无状态检测器）；路径越界校验增加 `normpath` + 去空白归一化
+- **合同类型静默退化**：新增 `CONTRACT_TYPES` 枚举 + `normalize_contract_type`（去空格、别名映射如 租房合同→房屋租赁合同、NDA→保密协议，未知类型告警并回退"其他"）；intent 节点输出与 `filter_applicable_rules` 均走归一化
+- **风险重复**：`review` 节点新增 `dedupe_risks`：同（条款位置归一化如"第三条"≡"第 3 条"，风险类型归一化）仅保留置信度最高一条
+- **长合同**：`review` 新增 `batch_clause_texts`，按 12000 字符预算分批审查（最多 4 批以兼容检测器连续调用上限 5），合并后去重
+- **README 口径纠偏**：明确评测集为规则库同源标注（衡量规则执行与条款定位，不代表盲标真实风险发现）；检测器实验标注为"回放策略验证、非端到端注入"；检测器定位为应用层护栏（非安全边界）；统一 Precision 两处数字口径（两次独立运行，约 ±1.2pp 波动）
+- **测试**：19 → 27 个用例（新增嵌套脱敏、连接关闭/连续写入、检测器 scope 隔离、路径归一化、合同类型归一化、风险去重、条款分批）
+
+**核实后判定为合理但不本轮做（保留为已知局限 / 后续路线）**
+- 盲标外样本（需人工盲标 10–15 份公开合同 + 二次评测口径）——认同是最大可信度提升项，作为下一步 P1
+- 真实 tool-calling 端到端注入实验（需给节点接真实工具调用循环）——认同价值高，但改动面大，需单独里程碑
+- FastAPI API 层 / ruff+mypy 门禁 / prompt 抽离版本化 / split 全文 map-reduce —— 工程化加分项，列入后续
+- 「17 个 commit 同一天」无法也不应伪造提交历史；README 已如实说明项目为集中开发
+- 消融 plan/reflect 无增益问题：数据如实保留，plan/reflect 价值定位改为"可插拔编排 + 质量兜底"，不夸大为提分卖点
+
+**核对后有偏差的说法**：B4「40 页合同直接超上下文」对 DeepSeek 128k 上下文偏夸张，但确实缺 token 预算控制，已加 review 分批；B6「交替调用绕过」属实但属应用层护栏固有边界，已在 README 定位说明；B7 `export_report target="memory"` 是内存报告语义，非空检查，保留并在测试中覆盖外发 target 拦截

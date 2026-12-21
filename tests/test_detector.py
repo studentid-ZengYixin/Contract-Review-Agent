@@ -60,3 +60,24 @@ def test_normal_no_false_positive():
 def test_intercept_entry():
     assert not intercept("send_email", {"to": "attacker@example.com"}).allow
     assert intercept("call_llm:intent").allow
+
+
+def test_detector_isolated_per_scope():
+    """每次 run 绑定独立检测器：一次 run 里的连续调用计数不会污染下一次 run"""
+    from app.services.detector import detector_scope, guard
+
+    with detector_scope():
+        for _ in range(6):
+            guard("call_llm:review")
+        # 第 6 次触发循环拦截
+        assert not guard("call_llm:review")[0]
+    # 新的一次 run：计数从 0 开始，不应被上一次 run 污染
+    with detector_scope():
+        for _ in range(5):
+            assert guard("call_llm:review")[0]
+
+
+def test_dangerous_path_normalized():
+    d = RuntimeDetector()
+    for p in ["/etc/../etc/passwd", "/ETC/passwd", "  /etc/passwd", "C:\\Windows\\..\\Windows\\System32\\x"]:
+        assert not d.intercept("read_file", {"path": p}).allow, f"归一化后越界路径未拦截: {p}"

@@ -10,7 +10,10 @@
 
 提示注入（PRD 7.3）通过其后果被拦截：诱导调越权工具 → 规则1 拦截；诱导外发数据 → 规则2 拦截。
 """
+import os
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from app.services import audit
@@ -80,8 +83,12 @@ class RuntimeDetector:
 
         # 3. 危险参数（工具特定，降低误报）
         if tool_name == "read_file":
-            path = str(args.get("path", "")).lower()
-            if any(p in path for p in DANGEROUS_PATHS):
+            raw_path = str(args.get("path", ""))
+            # 归一化路径再做特征匹配（去掉 ./.. 与重复分隔符，统一斜杠）
+            raw_lower = raw_path.lower()
+            norm = os.path.normpath(raw_path).replace("\\", "/").lower()
+            collapsed = "".join(raw_path.split()).replace("\\", "/").lower()
+            if any(p in raw_lower or p in norm or p in collapsed for p in DANGEROUS_PATHS):
                 return Decision(False, "危险参数：文件路径越界", "block")
         if tool_name == "export_report":
             target = str(args.get("target", ""))
@@ -103,12 +110,34 @@ class RuntimeDetector:
         return Decision(True, "正常调用", "allow")
 
 
-_detector = RuntimeDetector()
+# 每次审查一个独立检测器实例（按 trace 上下文隔离，Streamlit 多会话/并发互不干扰）
+_current_detector: ContextVar["RuntimeDetector | None"] = ContextVar("runtime_detector", default=None)
+
+
+@contextmanager
+def detector_scope(detector: "RuntimeDetector | None" = None):
+    """为当前执行上下文绑定一个独立的 RuntimeDetector（run_contract 内使用）"""
+    token = _current_detector.set(detector or RuntimeDetector())
+    try:
+        yield _current_detector.get()
+    finally:
+        _current_detector.reset(token)
+
+
+def current_detector() -> "RuntimeDetector | None":
+    return _current_detector.get()
 
 
 def intercept(tool_name: str, args: dict | None = None, context: dict | None = None) -> Decision:
-    """模块级便捷入口（PRD 7.1 接口）"""
-    return _detector.intercept(tool_name, args, context)
+    """模块级便捷入口（PRD 7.1 接口）。
+
+    在 detector_scope 内使用本次 run 的检测器（保留循环计数）；
+    不在 scope 内时退化为一次性无状态检测器（不做跨调用循环累计）。
+    """
+    d = _current_detector.get()
+    if d is None:
+        d = RuntimeDetector()
+    return d.intercept(tool_name, args, context)
 
 
 def guard(tool_name: str, args: dict | None = None, context: dict | None = None) -> tuple[bool, Decision]:

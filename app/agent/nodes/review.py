@@ -1,5 +1,11 @@
-"""review 节点：风险审查（计划内规则 + LLM 逐条审查）"""
+"""review 节点：风险审查（计划内规则 + LLM 逐条审查）
+
+- 长合同处理：条款文本超过 CLAUSE_BATCH_CHARS 时按批审查（最多 MAX_REVIEW_BATCHES 批），
+  结果合并后统一去重，避免一次性塞入全部条款撑爆上下文。
+- 风险去重：同一 (条款, 归一化风险类型) 只保留置信度最高的一条，减少重复告警对 Precision 的拖累。
+"""
 import json
+import re
 
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
@@ -8,6 +14,11 @@ from app.agent.state import ContractState
 from app.llm import invoke_with_retry
 from app.services.detector import guard
 from app.services.rules import filter_applicable_rules
+
+# 单次 review 调用的条款文本上限（字符数）；超出则分批
+CLAUSE_BATCH_CHARS = 12000
+# 最多分批数（与检测器连续调用上限 5 次兼容；超出部分并入最后一批）
+MAX_REVIEW_BATCHES = 4
 
 
 class RiskItem(BaseModel):
@@ -35,6 +46,84 @@ REVIEW_PROMPT = ChatPromptTemplate.from_messages([
 ])
 
 
+def format_clauses(clauses: list[dict]) -> str:
+    return "\n".join(f"[{c['no']}]{c['title']}\n{c['content']}" for c in clauses)
+
+
+def batch_clause_texts(clauses: list[dict], max_chars: int = CLAUSE_BATCH_CHARS,
+                       max_batches: int = MAX_REVIEW_BATCHES) -> list[str]:
+    """按字符预算把条款分组为若干批文本（map 阶段输入）。
+
+    - 不拆分单条条款；单条超长时独占一批
+    - 批数超过 max_batches 时，剩余全部并入最后一批
+    """
+    batches: list[list[dict]] = []
+    cur: list[dict] = []
+    cur_len = 0
+    for c in clauses:
+        piece = format_clauses([c])
+        if cur and cur_len + len(piece) > max_chars:
+            batches.append(cur)
+            cur, cur_len = [], 0
+        cur.append(c)
+        cur_len += len(piece)
+    if cur:
+        batches.append(cur)
+    if len(batches) > max_batches:
+        merged = batches[: max_batches - 1] + [[c for b in batches[max_batches - 1:] for c in b]]
+        batches = merged
+    return [format_clauses(b) for b in batches]
+
+
+_NORM_PUNCT = re.compile(r"[\s　,，。.、;；:：()（）【】\[\]\"'“”‘’]")
+_CN_NUM = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+           "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+def _norm_clause_ref(s: str) -> str:
+    """条款位置归一化：'第三条' / '第 3 条' / '3' 统一成 '3'，便于跨批合并"""
+    s = str(s or "").strip()
+    m = re.search(r"\d+", s)
+    if m:
+        return m.group(0)
+    m = re.search(r"[零一二两三四五六七八九十]+", s)
+    if not m:
+        return _NORM_PUNCT.sub("", s).lower()
+    seg = m.group(0)
+    if "十" in seg:
+        left, _, right = seg.partition("十")
+        tens = _CN_NUM.get(left, 1) if left else 1
+        ones = _CN_NUM.get(right, 0) if right else 0
+        return str(tens * 10 + ones)
+    return str(_CN_NUM.get(seg, _NORM_PUNCT.sub("", s).lower()))
+
+
+def _norm_key(s: str) -> str:
+    return _NORM_PUNCT.sub("", str(s or "")).lower()
+
+
+def dedupe_risks(risks: list[dict]) -> list[dict]:
+    """同一 (条款位置, 归一化风险类型) 合并：保留置信度最高的一条，其余丢弃"""
+    best: dict[tuple[str, str], dict] = {}
+    order: list[tuple[str, str]] = []
+    for seq, r in enumerate(risks):
+        key = (_norm_clause_ref(r.get("clause_ref", "")), _norm_key(r.get("risk_type", "")))
+        if not key[1]:
+            key = (key[0], f"__no_type_{seq}")  # 无类型的不合并
+        if key not in best:
+            best[key] = r
+            order.append(key)
+        else:
+            try:
+                old_conf = float(best[key].get("confidence") or 0.0)
+                new_conf = float(r.get("confidence") or 0.0)
+            except (TypeError, ValueError):
+                old_conf, new_conf = 0.0, 0.0
+            if new_conf > old_conf:
+                best[key] = r
+    return [best[k] for k in order]
+
+
 def review_node(state: ContractState, chain, rules: list) -> dict:
     if state.get("error"):
         return {}
@@ -49,13 +138,22 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
         active_rules = filter_applicable_rules(rules, state.get("contract_type", "其他"))
 
     rules_text = json.dumps(active_rules, ensure_ascii=False, indent=2)
-    clauses_text = "\n".join(f"[{c['no']}]{c['title']}\n{c['content']}" for c in state["clauses"])
-    result, err = invoke_with_retry(chain, {
-        "rules": rules_text,
-        "contract_type": state.get("contract_type", "其他"),
-        "clauses": clauses_text,
-    })
-    if err:
-        return {"error": f"风险审查失败（{type(err).__name__}）：{err}"}
-    risks = [r.model_dump() for r in result.risks]
-    return {"risks": risks}
+    clauses = state.get("clauses") or []
+    batches = batch_clause_texts(clauses)
+
+    risks: list[dict] = []
+    for idx, clauses_text in enumerate(batches):
+        if idx > 0:
+            allow, d = guard("call_llm:review")
+            if not allow:
+                return {"error": f"检测器拦截：{d.reason}"}
+        result, err = invoke_with_retry(chain, {
+            "rules": rules_text,
+            "contract_type": state.get("contract_type", "其他"),
+            "clauses": clauses_text,
+        })
+        if err:
+            return {"error": f"风险审查失败（{type(err).__name__}）：{err}"}
+        risks.extend(r.model_dump() for r in result.risks)
+
+    return {"risks": dedupe_risks(risks)}

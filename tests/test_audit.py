@@ -58,3 +58,31 @@ def test_sanitize():
     s = audit.sanitize_args({"api_key": "sk-123456", "path": "samples/a.txt", "content": "x" * 500})
     assert "sk-123456" not in s and "***" in s, "敏感字段未脱敏"
     assert "…" in s, "超长参数未截断"
+
+
+def test_sanitize_nested():
+    s = audit.sanitize_args({
+        "headers": {"Authorization": "Bearer sk-secret-999", "X-Trace": "t1"},
+        "items": [{"password": "p@ss", "name": "demo"}],
+        "nested": {"deep": {"api_token": "tok-123"}},
+    })
+    for secret in ("sk-secret-999", "p@ss", "tok-123"):
+        assert secret not in s, f"嵌套敏感字段泄露: {secret}"
+    assert "demo" in s, "非敏感字段被误删"
+
+
+def test_connection_closed_and_schema_once(tmp_path, monkeypatch):
+    db = tmp_path / "audit.db"
+    monkeypatch.setattr(settings, "audit_db_path", str(db))
+    audit._initialized_dbs.discard(str(db.resolve()))
+    from app.services.detector import detector_scope
+    with audit.trace_scope("t-close"):
+        with detector_scope():
+            for i in range(20):
+                guard("call_llm:review")
+    assert len(audit.query_trace("t-close")) == 20
+    # 连续写入后不应锁库：能正常再次写入并读取
+    with audit.trace_scope("t-close"):
+        with detector_scope():
+            guard("call_llm:review")
+    assert len(audit.query_trace("t-close")) == 21

@@ -1,0 +1,44 @@
+"""合同类型归一化 + 规则过滤 + review 去重/分批 单元测试（pytest，不依赖 LLM）"""
+from app.agent.nodes.review import batch_clause_texts, dedupe_risks
+from app.services.rules import CONTRACT_TYPES, filter_applicable_rules, load_rules, normalize_contract_type
+
+
+def test_normalize_contract_type():
+    assert normalize_contract_type("劳动合同") == "劳动合同"
+    assert normalize_contract_type(" 劳动 合同 ") == "劳动合同"   # 模型输出带空格
+    assert normalize_contract_type("租房合同") == "房屋租赁合同"   # 别名
+    assert normalize_contract_type("NDA") == "保密协议"          # 大小写别名
+    assert normalize_contract_type("医疗美容合同") == "其他"      # 未知类型回退
+    assert normalize_contract_type("") == "其他"
+    assert normalize_contract_type("其他") == "其他"
+    for t in CONTRACT_TYPES:
+        assert normalize_contract_type(t) == t
+
+
+def test_filter_rules_tolerates_whitespace():
+    rules = load_rules()
+    a = filter_applicable_rules(rules, "劳动合同")
+    b = filter_applicable_rules(rules, " 劳动 合同 ")
+    assert a and [r["rule_id"] for r in a] == [r["rule_id"] for r in b], "带空格类型丢失了专属规则"
+
+
+def test_dedupe_risks():
+    risks = [
+        {"clause_ref": "第三条", "risk_type": "违约金过高", "confidence": 0.7, "level": "high"},
+        {"clause_ref": "第 3 条", "risk_type": " 违约金过高 ", "confidence": 0.9, "level": "high"},
+        {"clause_ref": "第三条", "risk_type": "预扣利息", "confidence": 0.8, "level": "high"},
+    ]
+    out = dedupe_risks(risks)
+    assert len(out) == 2, f"重复风险未合并: {out}"
+    kept = [r for r in out if r["risk_type"].strip() == "违约金过高"]
+    assert len(kept) == 1 and kept[0]["confidence"] == 0.9, "应保留置信度更高的一条"
+
+
+def test_batch_clause_texts():
+    clauses = [{"no": f"第{i}条", "title": "条款", "content": "内容" * 100} for i in range(1, 11)]
+    batches = batch_clause_texts(clauses, max_chars=600, max_batches=4)
+    assert 1 < len(batches) <= 4, f"分批数异常: {len(batches)}"
+    # 所有条款都被覆盖且不重复
+    joined = "\n".join(batches)
+    for i in range(1, 11):
+        assert joined.count(f"[第{i}条]") == 1, f"第{i}条缺失或重复"
