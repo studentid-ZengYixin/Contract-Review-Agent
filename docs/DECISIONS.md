@@ -171,3 +171,15 @@
 - **质量门禁**：接入 `ruff`（dev 依赖 + pyproject 配置 E/F/W 忽略 E501），修复未使用导入/缺末尾换行等 21 处；CI 增加 `uv run ruff check .` 步骤；测试 29→30 个
 - **自查发现并修复**：docker-compose 的 `api` 服务继承镜像的 Streamlit 8501 HEALTHCHECK 会误报 unhealthy → 为 api 单独配置 `/healthz` healthcheck
 - 遗留待办：盲标外样本、低置信度提示单列复核、plan/reflect 消融在新版下重跑、GitHub 推送
+
+## 2026-12-22 三、求职定位完善（盲标外样本 + 求职材料）
+
+- **盲标外样本评测（第二口径，A1 可信度短板的解法）**：
+  - 新增 `evaluation/blind_data.py`：10 份独立新合同（不重复于 30 份评测集，覆盖 7 类），标注用自由文本 `risk_note`，**不引用规则库 risk_type 字段**
+  - 新增 `evaluation/blind_eval.py`：条款级定位召回评测（只看条款号命中、不比类型字符串）+ 额外发现单列人工核对 + 预测缓存复用
+  - 实测：条款级定位召回 **88.9%**（24/27）；漏检 3 条（装修归属、著作权归属、畸高违约金），额外发现以"争议管辖"为主
+  - 口径定位：§1 的 F1 92.36% 测「类型执行」，本节 88.9% 测「风险定位」，二者构成完整证据链；标注为 AI 初标、未经律师复核，样本量小，如实标注
+  - 结果存档 `evaluation/results/blind_eval_2026-12-22.md` + `blind_predictions.json`
+- **求职材料**：新增 `docs/求职简历与面试.md`（STAR 简历 3 bullet + 一句话自我介绍 + 8 个高频追问答法 + 分岗位话术侧重 + 数据出处速查表），所有指标指向 `evaluation/results/` 实测文件
+- **README 同步**：首屏成果表加盲标行；量化评测新增 §1.5；已知局限第 1 条更新为"已设盲标但初标未人工复核"；目录结构补 blind_data/blind_eval/求职文档
+- 遗留待办：盲标标注人工复核（把 88.9% 从 AI 初标升级为人工确认）、低置信度提示单列复核、plan/reflect 消融新版重跑
