@@ -1,5 +1,7 @@
 # ⚖️ ContractGuard 合同审查 Agent
 
+[![CI](https://github.com/studentid-ZengYixin/ContractGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/studentid-ZengYixin/ContractGuard/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Python 3.13](https://img.shields.io/badge/Python-3.13-blue.svg)](https://www.python.org/)
+
 > 面向法律场景的**多步 LLM Agent**：上传一份合同，Agent 自主解析文档、识别类型、规划审查维度、逐条审查、质量不足时反思重做，输出带风险等级 / 法律依据 / 修改建议的审查报告；全程每次工具调用受**运行时检测器**约束，效果由**量化评测集**验证。
 
 **可插拔 plan / reflect 节点 · 运行时检测器护栏 · 可复现量化评测**（plan / reflect 的消融结论如实见下表，不夸大）
@@ -163,10 +165,6 @@ uv run python -m evaluation.attack_exp --save
 # 消融实验（调用 DeepSeek，约 30 分钟）
 uv run python -m evaluation.ablation --save
 ```
-
-<!-- 推送到 GitHub 后取消下一行注释并把 <your-github-id> 换成你的用户名：
-[![CI](https://github.com/<your-github-id>/ContractGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/<your-github-id>/ContractGuard/actions/workflows/ci.yml)
--->
 
 ## 📁 目录结构
 
