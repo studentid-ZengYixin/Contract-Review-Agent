@@ -243,4 +243,4 @@ ContractGuard/
 
 ## License
 
-[MIT](LICENSE) © 2026 彭若妍
+[MIT](LICENSE) © 2026 ZengYixin
