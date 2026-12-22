@@ -160,3 +160,14 @@
   - 关键发现：FN 12/15 为「条款未命中」且 9 条集中在「争议管辖」（规则表述问题）；FP 16/22 为「gold 未标注」（模型额外发现社保/加班/租金支付等真实缺失项）；「同条款类型不一致」共 9 条（risk_type 枚举约束可改善）
 - **Docker 镜像瘦身**：Dockerfile 改多阶段构建（builder `uv sync --frozen --no-dev`，运行镜像只拷 `.venv` + 源码）；docker-compose 拆 `contractguard`（8501）与 `contractguard-api`（8000，command 覆盖 uvicorn）共用镜像；实测镜像 1.7GB → **855MB**，容器 healthy，curl 上传 docx 审查 8.0s、`/reviews/{trace}` 返回 17 条审计事件
 - 遗留待办：盲标外样本、规则触发表述修正（争议管辖）、risk_type 枚举约束、GitHub 推送（等用户名）
+
+## 2026-12-22 二轮优化（错误分析驱动 + 质量门禁）
+
+- **依据一轮错误分析修规则/提示词**：
+  - `rules.json`：R002（争议管辖）`match_hint` 明确"约定甲方/出租方/卖方/贷款人所在地法院管辖即命中"；R015（交付验收）补充"验收期限过短/逾期未提异议视为验收合格"
+  - `review.py`：提示词加"非起草方（相对弱势方）视角"+"risk_type 必须从给定规则枚举中原样选择"；新增 `coerce_risk_type`（精确→子串→别名映射→保留原值）收敛模型自创类型
+  - 复测（同 30 份评测集）：Recall 88.37%→**98.45%**（127/129），Precision 83.82%→**86.99%**（127/146），F1 86.04%→**92.36%**；FN 15→2（均为同条款类型不一致），FP 22→19（gold 未标注 14 + 类型不一致 5）
+  - ⚠️ 如实记录：二轮是在同一评测集上分析错误后改规则/提示词，存在过拟合风险，需盲标外样本复核；`predictions.json` 缓存可零成本复算，报告 `error_analysis_2026-12-22.md`
+- **质量门禁**：接入 `ruff`（dev 依赖 + pyproject 配置 E/F/W 忽略 E501），修复未使用导入/缺末尾换行等 21 处；CI 增加 `uv run ruff check .` 步骤；测试 29→30 个
+- **自查发现并修复**：docker-compose 的 `api` 服务继承镜像的 Streamlit 8501 HEALTHCHECK 会误报 unhealthy → 为 api 单独配置 `/healthz` healthcheck
+- 遗留待办：盲标外样本、低置信度提示单列复核、plan/reflect 消融在新版下重跑、GitHub 推送

@@ -1,6 +1,5 @@
 """HTTP API 单元测试（pytest，不调 LLM；monkeypatch 掉 run_contract）"""
 import io
-import json
 
 from fastapi.testclient import TestClient
 

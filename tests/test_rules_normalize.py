@@ -1,5 +1,5 @@
 """合同类型归一化 + 规则过滤 + review 去重/分批 单元测试（pytest，不依赖 LLM）"""
-from app.agent.nodes.review import batch_clause_texts, dedupe_risks
+from app.agent.nodes.review import batch_clause_texts, coerce_risk_type, dedupe_risks
 from app.services.rules import CONTRACT_TYPES, filter_applicable_rules, load_rules, normalize_contract_type
 
 
@@ -32,6 +32,17 @@ def test_dedupe_risks():
     assert len(out) == 2, f"重复风险未合并: {out}"
     kept = [r for r in out if r["risk_type"].strip() == "违约金过高"]
     assert len(kept) == 1 and kept[0]["confidence"] == 0.9, "应保留置信度更高的一条"
+
+
+def test_coerce_risk_type():
+    allowed = ["违约金", "解约条款", "保密条款", "争议管辖", "模糊表述"]
+    assert coerce_risk_type("违约金", allowed) == "违约金"
+    assert coerce_risk_type("违约金过高", allowed) == "违约金"        # 子串包含
+    assert coerce_risk_type("提前解约权不对等", allowed) == "解约条款"  # 别名映射
+    assert coerce_risk_type("保密期限缺失", allowed) == "保密条款"
+    assert coerce_risk_type("提交甲方所在地法院管辖", allowed) == "争议管辖"
+    assert coerce_risk_type("自定义新类型", allowed) == "自定义新类型"  # 无法收敛时保留原值
+    assert coerce_risk_type("违约金", []) == "违约金"
 
 
 def test_batch_clause_texts():

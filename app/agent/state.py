@@ -1,5 +1,5 @@
 """LangGraph 状态定义：合同审查全流程的共享状态"""
-from typing import Any, List, TypedDict
+from typing import List, TypedDict
 
 
 class ContractState(TypedDict, total=False):

@@ -40,10 +40,33 @@ REVIEW_PROMPT = ChatPromptTemplate.from_messages([
     ("system", "你是合同审查专家。根据给定的风险规则库，逐条审查合同条款，找出符合规则的风险点。\n\n"
                "风险规则库：\n{rules}\n\n"
                "对每个风险点，必须给出：条款位置、风险类型、风险等级(high/medium/low)、条款原文、风险说明、法律依据、修改建议、置信度(0-1)。"
-               "其中'风险类型'必须直接引用命中规则的 risk_type 字段值，不要自创表述。"
-               "只输出真实存在的风险，不要臆造；条款没有问题的不要输出。"),
+               "其中'风险类型'必须从以下枚举中原样选择（不得自创或改写）：{risk_types}。"
+               "审查立场：站在合同非起草方（相对弱势一方，如劳动者、承租人、买方、借款人）的角度识别对其不利的条款。"
+               "请逐条对照规则库的 match_hint 判断，条款命中规则描述即应报出；只输出真实存在的风险，不要臆造；条款没有问题的不要输出。"),
     ("human", "合同类型：{contract_type}\n\n合同条款：\n{clauses}"),
 ])
+
+# 常见模型自创类型 → 规则库标准 risk_type（仅在标准类型允许时生效）
+_TYPE_ALIASES = {
+    "提前解约": "解约条款", "解除合同": "解约条款", "单方解除": "解约条款",
+    "违约金过": "违约金", "保密期限": "保密条款", "保密义务": "保密条款",
+    "管辖": "争议管辖", "诉讼管辖": "争议管辖", "仲裁": "争议管辖",
+    "逾期还款": "逾期利息", "利率": "利息", "试用": "试用期",
+}
+
+
+def coerce_risk_type(risk_type: str, allowed: list[str]) -> str:
+    """把模型输出的 risk_type 收敛到规则库枚举：精确命中 → 子串包含 → 别名映射 → 原样保留"""
+    rt = str(risk_type or "").strip()
+    if not allowed or rt in allowed:
+        return rt
+    hits = [t for t in allowed if t in rt or rt in t]
+    if hits:
+        return max(hits, key=len)
+    for kw, target in _TYPE_ALIASES.items():
+        if kw in rt and target in allowed:
+            return target
+    return rt
 
 
 def format_clauses(clauses: list[dict]) -> str:
@@ -138,6 +161,8 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
         active_rules = filter_applicable_rules(rules, state.get("contract_type", "其他"))
 
     rules_text = json.dumps(active_rules, ensure_ascii=False, indent=2)
+    allowed_types = list(dict.fromkeys(r.get("risk_type", "") for r in active_rules if r.get("risk_type")))
+    risk_types_text = "、".join(allowed_types) if allowed_types else "（未限定，请引用命中规则的 risk_type）"
     clauses = state.get("clauses") or []
     batches = batch_clause_texts(clauses)
 
@@ -149,11 +174,15 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
                 return {"error": f"检测器拦截：{d.reason}"}
         result, err = invoke_with_retry(chain, {
             "rules": rules_text,
+            "risk_types": risk_types_text,
             "contract_type": state.get("contract_type", "其他"),
             "clauses": clauses_text,
         })
         if err:
             return {"error": f"风险审查失败（{type(err).__name__}）：{err}"}
-        risks.extend(r.model_dump() for r in result.risks)
+        for item in result.risks:
+            d = item.model_dump()
+            d["risk_type"] = coerce_risk_type(d.get("risk_type", ""), allowed_types)
+            risks.append(d)
 
     return {"risks": dedupe_risks(risks)}

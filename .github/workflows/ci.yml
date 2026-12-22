@@ -18,5 +18,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
       - name: Run unit tests (no LLM)
         run: uv run pytest -q

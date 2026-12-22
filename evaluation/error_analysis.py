@@ -63,6 +63,7 @@ def analyze(preds: dict) -> dict:
     fn_rows, fp_rows = [], []
     by_type = defaultdict(lambda: {"gold": 0, "pred": 0, "tp": 0})
     fn_kinds, fp_kinds = Counter(), Counter()
+    fn_types, fp_types = Counter(), Counter()
     errors = []
 
     for item in DATASET:
@@ -93,7 +94,6 @@ def analyze(preds: dict) -> dict:
         by_type[ctype]["tp"] += len(matched_gold)
 
         gold_clauses = {normalize_clause_no(g.get("clause_no")) for g in golds}
-        pred_clauses = {normalize_clause_no(r.get("clause_ref")) for r in pred_risks}
 
         for gi, g in enumerate(golds):
             if gi in matched_gold:
@@ -102,6 +102,7 @@ def analyze(preds: dict) -> dict:
             same_clause = [r for r in pred_risks if normalize_clause_no(r.get("clause_ref")) == g_no]
             kind = "同条款类型不一致" if same_clause else "条款未命中"
             fn_kinds[kind] += 1
+            fn_types[normalize_type(g.get("risk_type"))] += 1
             got = "、".join(normalize_type(r.get("risk_type")) for r in same_clause) or "-"
             fn_rows.append((cid, ctype, f"{g.get('clause_no')} 条 / {g.get('risk_type')}", kind, f"同条款预测: {got}"))
 
@@ -114,6 +115,7 @@ def analyze(preds: dict) -> dict:
             else:
                 kind = "gold 未标注"
             fp_kinds[kind] += 1
+            fp_types[normalize_type(r.get("risk_type"))] += 1
             fp_rows.append((cid, ctype, f"{r.get('clause_ref')} / {normalize_type(r.get('risk_type'))}",
                             kind, f"conf={r.get('confidence')} level={r.get('level')}"))
 
@@ -125,6 +127,7 @@ def analyze(preds: dict) -> dict:
         "recall": recall, "precision": precision, "f1": f1,
         "fn_rows": fn_rows, "fp_rows": fp_rows,
         "fn_kinds": dict(fn_kinds), "fp_kinds": dict(fp_kinds),
+        "fn_types": dict(fn_types), "fp_types": dict(fp_types),
         "by_type": dict(by_type), "errors": errors,
     }
 
@@ -148,8 +151,12 @@ def render_markdown(res: dict) -> str:
         lines.append(f"| {t} | {s['gold']} | {s['pred']} | {s['tp']} | {r:.1%} | {p:.1%} |")
 
     lines += ["", "## 二、错误归类统计", ""]
-    lines.append("- **漏检（FN）**：" + "；".join(f"{k} {v} 条" for k, v in res["fn_kinds"].items()))
-    lines.append("- **误报（FP）**：" + "；".join(f"{k} {v} 条" for k, v in res["fp_kinds"].items()))
+    lines.append("- **漏检（FN）**：" + ("；".join(f"{k} {v} 条" for k, v in res["fn_kinds"].items()) or "无"))
+    lines.append("- **误报（FP）**：" + ("；".join(f"{k} {v} 条" for k, v in res["fp_kinds"].items()) or "无"))
+    if res["fn_types"]:
+        lines.append("- 漏检风险类型分布：" + "、".join(f"{k}×{v}" for k, v in sorted(res["fn_types"].items(), key=lambda x: -x[1])))
+    if res["fp_types"]:
+        lines.append("- 误报风险类型分布：" + "、".join(f"{k}×{v}" for k, v in sorted(res["fp_types"].items(), key=lambda x: -x[1])))
 
     lines += ["", "## 三、漏检清单（FN）", "", "| 合同 | 类型 | gold 风险点 | 归类 | 同条款预测 |", "|---|---|---|---|---|"]
     for row in res["fn_rows"]:
@@ -159,16 +166,22 @@ def render_markdown(res: dict) -> str:
     for row in res["fp_rows"]:
         lines.append("| " + " | ".join(str(c).replace("|", "/") for c in row) + " |")
 
+    n_fn, n_fp = len(res["fn_rows"]), len(res["fp_rows"])
+    fn_miss = res["fn_kinds"].get("条款未命中", 0)
+    fn_type = res["fn_kinds"].get("同条款类型不一致", 0)
+    fp_unlabeled = res["fp_kinds"].get("gold 未标注", 0)
+    fp_type = res["fp_kinds"].get("同条款类型不一致", 0)
+    top_fp = "、".join(f"{k}×{v}" for k, v in sorted(res["fp_types"].items(), key=lambda x: -x[1])[:4])
     lines += ["", "## 五、结论与改进方向", "",
-              f"1. **漏检主因是「条款未命中」**（{res['fn_kinds'].get('条款未命中', 0)}/{len(res['fn_rows'])}），且高度集中在"
-              "「争议管辖」——该类条款模型常判定为“已约定管辖、无风险”而未输出；需检查对应规则的 match_hint 表述"
-              "或补充“约定甲方所在地/对方所在地法院即视为风险”的判定提示。",
-              f"2. **误报主因是「gold 未标注」**（{res['fp_kinds'].get('gold 未标注', 0)}/{len(res['fp_rows'])}）：模型额外发现了"
-              "社保、加班工资、租金支付等合同缺失条款/低置信度提示，很多属于真实风险但标注集未收录。"
-              "改进：评测口径将“额外发现”单列人工复核，而不是直接计为误报；同时约束低置信度（low）风险输出阈值。",
-              f"3. **同条款类型不一致**（FN {res['fn_kinds'].get('同条款类型不一致', 0)} 条 / FP {res['fp_kinds'].get('同条款类型不一致', 0)} 条）："
-              "模型定位对了条款，但 risk_type 表述偏离规则库字段（如 gold“解约条款” vs 预测“提前解约权不对等”）。"
-              "改进：review 输出风险类型改为从给定规则 risk_type 枚举中选择，并维护少量同义映射。"]
+              f"1. **漏检构成**：条款未命中 {fn_miss} 条 + 同条款类型不一致 {fn_type} 条（共 {n_fn} 条）。"
+              + ("条款未命中已清零。" if fn_miss == 0 else
+                 "条款未命中多为模型判定「已约定管辖/无风险」未报出，需检查对应规则的 match_hint 表述。")
+              + "剩余类型不一致说明同一位置存在多个可套用规则（如“解约条款”vs“模糊表述”），需明确规则优先级。",
+              f"2. **误报构成**：gold 未标注 {fp_unlabeled} 条（占 {fp_unlabeled}/{n_fp}），同条款类型不一致 {fp_type} 条。"
+              f"误报风险类型 Top：{top_fp or '无'}。前者多为模型额外发现合同缺失条款（如未约定社保/加班工资/租金支付/维修责任），"
+              "属真实风险但标注集未收录——建议评测口径将“额外发现”单列人工复核，而不是直接计为误报。",
+              "3. **迭代注意**：本报告的第一轮错误分析直接驱动了 R002/R015 match_hint 与 risk_type 枚举约束的修改，"
+              "存在对评测集过拟合的风险；指标提升需用盲标外样本复核，面试时应如实说明。"]
     return "\n".join(lines)
 
 
