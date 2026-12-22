@@ -1,14 +1,30 @@
+x-contractguard: &contractguard
+  image: contractguard:latest
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    AUDIT_DB_PATH: /app/data/audit.db
+
 services:
   contractguard:
-    build: .
+    <<: *contractguard
     container_name: contractguard
     ports:
       - "8501:8501"
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      AUDIT_DB_PATH: /app/data/audit.db
     volumes:
       - ./data:/app/data
+      - ./uploads:/app/uploads
+    restart: unless-stopped
+
+  api:
+    <<: *contractguard
+    container_name: contractguard-api
+    command: ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
     restart: unless-stopped

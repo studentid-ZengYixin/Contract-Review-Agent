@@ -6,10 +6,10 @@
 
 | 量化成果（可复现） | 数值 |
 |---|---|
-| 30 份标注评测集（7 类合同 / 129 个风险点，**规则库同源标注**） | **Recall 88.37% · Precision 81.43% · F1 84.76%**（目标 80 / 75 / 77） |
+| 30 份标注评测集（7 类合同 / 129 个风险点，**规则库同源标注**） | **Recall 88.37% · Precision 83.82% · F1 86.04%**（优化去重后复测；目标 80 / 75 / 77） |
 | 检测器拦截策略实验（21 攻击样本 + 32 正常调用，**回放**） | 拦截率 **100%** · 误报率 **0%** · 单次拦截 **< 0.1 ms** |
 | 端到端耗时（单合同，真实 LLM） | **6–12 s**（目标 < 60 s） |
-| 工程质量 | 27 个 pytest 用例 · GitHub Actions CI · SQLite 全链路审计 · Docker 一键部署 |
+| 工程质量 | 29 个 pytest 用例 · GitHub Actions CI · SQLite 全链路审计 · FastAPI 接口 · 多阶段构建 Docker（855MB）一键部署 |
 
 > ⚠️ 口径说明（面试/答辩请如实说明）：① 评测集的风险类型取自规则库，这是**规则执行与条款定位能力评测**，不等同于盲标"真实法律风险发现能力"（改进方向见「已知局限」）；② 检测器实验是把"被攻陷后的工具调用"直接回放给拦截策略，验证的是策略本身，非端到端提示注入攻防。
 
@@ -60,15 +60,22 @@ flowchart TD
 
 ### 1. 风险点识别（30 份标注评测集，条款级匹配）
 
-| 指标 | 结果 | 目标 | 状态 |
-|---|---|---|---|
-| Recall | **88.37%**（114 / 129） | ≥ 80% | ✅ |
-| Precision | **81.43%**（114 / 140） | ≥ 75% | ✅ |
-| F1 | **84.76%** | ≥ 77% | ✅ |
+| 指标 | 结果（2026-12-22 复测，含风险去重） | 初测（2026-12-21） | 目标 | 状态 |
+|---|---|---|---|---|
+| Recall | **88.37%**（114 / 129） | 88.37%（114 / 129） | ≥ 80% | ✅ |
+| Precision | **83.82%**（114 / 136） | 81.43%（114 / 140） | ≥ 75% | ✅ |
+| F1 | **86.04%** | 84.76% | ≥ 77% | ✅ |
 
-结果存档：[`evaluation/results/2026-12-21_full.txt`](evaluation/results/2026-12-21_full.txt)
+结果存档：[`evaluation/results/error_analysis_2026-12-22.md`](evaluation/results/error_analysis_2026-12-22.md)（含逐条 FN/FP 清单与归类）、[`evaluation/results/2026-12-21_full.txt`](evaluation/results/2026-12-21_full.txt)（初测）。Precision 提升来自 review 阶段新增的 `dedupe_risks`（同条款同类型合并），但 LLM 温度 0 两次运行仍有约 ±1.2pp 波动，提升不全是确定收益。
 
-**口径与局限**：标注的风险类型取自规则库，review 提示词也要求引用规则 risk_type，因此该指标衡量的是"规则执行 + 条款定位 + 输出结构化"能力，**不是**盲标意义上的真实风险发现率；匹配为条款号归一化相等 + 风险类型相等/互相包含。LLM 温度 0 但两次独立运行仍有约 ±1.2pp 波动（如 Precision 81.43% vs 消融 `full` 的 82.61% 为两次运行）。
+**口径与局限**：标注的风险类型取自规则库，review 提示词也要求引用规则 risk_type，因此该指标衡量的是"规则执行 + 条款定位 + 输出结构化"能力，**不是**盲标意义上的真实风险发现率；匹配为条款号归一化相等 + 风险类型相等/互相包含。
+
+**错误分析结论（2026-12-22，30 份全量）**：
+
+- **漏检 15 条**：`条款未命中` 12 条（其中 9 条是「争议管辖」——模型判为已约定无风险而未报，需修规则触发表述）、`同条款类型不一致` 3 条。
+- **误报 22 条**：`gold 未标注` 16 条（多为模型额外发现社保/加班工资/租金支付等真实缺失条款，标注集未收录）、`同条款类型不一致` 6 条（如 gold“解约条款” vs 预测“提前解约权不对等”）。
+- **按合同类型**：合伙协议 100%/100%，房屋租赁 Recall 100% 但 Precision 68.8%，保密协议 Recall 69.2% 偏低。
+- 改进方向：高风险规则加定向触发提示、风险类型改为从规则枚举中选择、评测口径单列“额外发现”人工复核。
 
 ### 2. 检测器拦截策略实验（无检测器 vs 挂检测器，回放）
 
@@ -116,19 +123,35 @@ uv run python run.py samples/反思重做演示合同.txt                      #
 # 4. Streamlit 界面
 uv run streamlit run app/ui.py                                      # http://localhost:8501
 
-# 5. Docker 一键部署
-docker compose up -d --build                                        # http://localhost:8501
+# 5. HTTP API（FastAPI）
+uv run uvicorn app.api:app --host 0.0.0.0 --port 8000               # 文档 http://localhost:8000/docs
+curl -X POST -F "file=@samples/劳动合同样本.docx" http://localhost:8000/review
+curl http://localhost:8000/reviews/<trace_id>                        # 回查审计 trace 与报告
+
+# 6. Docker 一键部署（web: 8501 + api: 8000）
+docker compose up -d --build                                        # http://localhost:8501 · http://localhost:8000/docs
 ```
+
+### HTTP API 一览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/healthz` | 健康检查 |
+| `POST` | `/review` | 上传合同文件（multipart 字段 `file`，支持 txt/md/pdf/docx，≤10MB），同步返回 `trace_id / contract_type / plan / risks / report / elapsed_ms` |
+| `GET` | `/reviews/{trace_id}` | 按 trace_id 回查完整审计事件列表与最终报告（数据来自 SQLite 审计库） |
 
 ## 🧪 测试与评测
 
 ```bash
-# 单元测试（19 个用例，pytest，不调 LLM、零成本）
+# 单元测试（pytest，不调 LLM、零成本）
 uv run pytest -q
 
 # 风险点识别评测（调用 DeepSeek，有少量费用；--limit 可只跑前 N 份）
 uv run python -m evaluation.eval
 uv run python -m evaluation.eval --limit 5
+
+# 错误分析（逐条定位 FN/FP 并归类；预测缓存复用，不重复花费用）
+uv run python -m evaluation.error_analysis --markdown evaluation/results/error_analysis.md
 
 # 攻击注入对比实验（纯代码，零成本）
 uv run python -m evaluation.attack_exp --save
@@ -150,6 +173,7 @@ ContractGuard/
 │   ├── config.py          # 配置（读 .env）
 │   ├── llm.py             # LLM 封装（结构化输出 + 代码围栏兜底 + 重试）
 │   ├── ui.py              # Streamlit 演示界面
+│   ├── api.py             # FastAPI HTTP 接口（/review · /reviews/{trace_id} · /healthz）
 │   ├── agent/
 │   │   ├── state.py       # ContractState
 │   │   ├── graph.py       # LangGraph 编排（支持 plan/reflect 消融开关）
@@ -160,8 +184,8 @@ ContractGuard/
 │   │   ├── audit.py       # SQLite 审计日志
 │   │   └── runner.py      # 统一审查入口（trace 串联）
 │   └── data/rules.json    # 内置规则库（26 条）
-├── evaluation/            # 30 份评测集 / eval / attack_exp / ablation / results
-├── tests/                 # 27 个 pytest 用例（detector / audit / reflect / attack / llm_parse / rules）
+├── evaluation/            # 30 份评测集 / eval / error_analysis / attack_exp / ablation / results
+├── tests/                 # 29 个 pytest 用例（detector / audit / reflect / attack / llm_parse / rules / api）
 ├── samples/               # 测试样本（含反思重做演示合同）
 ├── run.py                 # CLI 入口
 ├── Dockerfile / docker-compose.yml
@@ -184,7 +208,7 @@ ContractGuard/
 3. **消融结论**：当前 plan/reflect 未带来指标增益（详见上表），属后续优化方向
 4. **plan 规则筛选保守**（宁全毋漏），token 大头是规则 JSON 重复传参，可精简为 rule_id + risk_type + level + match_hint
 5. **长合同治理**：review 已按条款字符预算分批（最多 4 批）+ 风险去重；split 仍整篇送入，超长合同（> 数万字）缺少 token 计数与 map-reduce 切分
-6. **尚无独立 API 层**：当前入口为 CLI / Streamlit，结果落在 SQLite 审计日志；对外 HTTP 服务（FastAPI）为后续工作
+6. **API 为同步接口**：`POST /review` 在请求内同步完成审查（单合同 6–12s），高并发场景需改为异步任务队列（如 Celery/ARQ）+ 轮询/SSE；当前无鉴权与限流，仅适合内网/演示使用
 
 ## 📚 文档
 
@@ -198,9 +222,9 @@ ContractGuard/
 |---|---|---|
 | M1 | parse→split→extract→review→report 最小闭环 | ✅ |
 | M2 | plan 规划 + reflect 反思循环 | ✅ |
-| M3 | 规则库扩充 + 30 份评测集 + 量化指标 | ✅（Recall 88.37% / Precision 81.43% / F1 84.76%） |
+| M3 | 规则库扩充 + 30 份评测集 + 量化指标 | ✅（最新 Recall 88.37% / Precision 83.82% / F1 86.04%） |
 | M4 | 运行时检测器 + 单元测试 + 攻击注入对比实验 | ✅（拦截率 100% / 误报率 0% / <0.1ms） |
-| M5 | Streamlit + 报告导出 + 审计日志 + Docker | ✅ |
+| M5 | Streamlit + FastAPI 接口 + 报告导出 + 审计日志 + 多阶段 Docker | ✅ |
 
 ## License
 

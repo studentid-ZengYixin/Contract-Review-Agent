@@ -150,3 +150,13 @@
 - 消融 plan/reflect 无增益问题：数据如实保留，plan/reflect 价值定位改为"可插拔编排 + 质量兜底"，不夸大为提分卖点
 
 **核对后有偏差的说法**：B4「40 页合同直接超上下文」对 DeepSeek 128k 上下文偏夸张，但确实缺 token 预算控制，已加 review 分批；B6「交替调用绕过」属实但属应用层护栏固有边界，已在 README 定位说明；B7 `export_report target="memory"` 是内存报告语义，非空检查，保留并在测试中覆盖外发 target 拦截
+
+## 2026-12-22 继续优化（API 层 / 错误分析 / 镜像瘦身）
+
+- **FastAPI HTTP 接口**：新增 `app/api.py`（`GET /healthz`、`POST /review` 上传文件同步审查、`GET /reviews/{trace_id}` 回查审计 trace 与报告），复用 `runner.run_contract`；限制后缀 txt/md/pdf/docx、空文件 400、>10MB 413；`tests/test_api.py` 用 TestClient + monkeypatch，不调 LLM
+- **错误分析**：新增 `evaluation/error_analysis.py`
+  - 预测缓存 `evaluation/results/predictions.json`（存在即复用，零成本复算），报告 `evaluation/results/error_analysis_2026-12-22.md`
+  - 复测指标：Recall 88.37%（114/129）/ Precision 83.82%（114/136）/ F1 86.04%（FP 26→22，去重生效；但含 ±1.2pp 运行波动）
+  - 关键发现：FN 12/15 为「条款未命中」且 9 条集中在「争议管辖」（规则表述问题）；FP 16/22 为「gold 未标注」（模型额外发现社保/加班/租金支付等真实缺失项）；「同条款类型不一致」共 9 条（risk_type 枚举约束可改善）
+- **Docker 镜像瘦身**：Dockerfile 改多阶段构建（builder `uv sync --frozen --no-dev`，运行镜像只拷 `.venv` + 源码）；docker-compose 拆 `contractguard`（8501）与 `contractguard-api`（8000，command 覆盖 uvicorn）共用镜像；实测镜像 1.7GB → **855MB**，容器 healthy，curl 上传 docx 审查 8.0s、`/reviews/{trace}` 返回 17 条审计事件
+- 遗留待办：盲标外样本、规则触发表述修正（争议管辖）、risk_type 枚举约束、GitHub 推送（等用户名）

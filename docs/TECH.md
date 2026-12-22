@@ -42,6 +42,7 @@ ContractGuard/
 │   ├── config.py         # 配置（读 .env）
 │   ├── llm.py            # LLM 封装（get_llm）
 │   ├── ui.py             # Streamlit 演示界面（M5）
+│   ├── api.py            # FastAPI HTTP 接口：/review、/reviews/{trace_id}、/healthz
 │   ├── agent/
 │   │   ├── __init__.py
 │   │   ├── state.py      # ContractState 状态定义
@@ -68,13 +69,16 @@ ContractGuard/
 │   ├── attack_data.py    # 攻击注入对比实验数据集（M4）
 │   ├── attack_exp.py     # 攻击注入对比实验脚本（M4）
 │   ├── ablation.py       # 消融实验（无 plan / 无 reflect 对比）
+│   ├── error_analysis.py # 错误分析（FN/FP 逐条定位与归类 + 预测缓存）
 │   └── results/          # 评测结果存档
 ├── tests/                # pytest 用例（不调 LLM）
 │   ├── test_detector.py
 │   ├── test_audit.py
 │   ├── test_reflect.py
 │   ├── test_attack_exp.py
-│   └── test_llm_parse.py
+│   ├── test_llm_parse.py
+│   ├── test_rules_normalize.py
+│   └── test_api.py
 ├── docs/screenshots/     # README 界面截图
 ├── samples/              # 测试样本（含反思重做演示合同）
 ├── run.py                # CLI 入口
@@ -164,10 +168,17 @@ g.add_conditional_edges(
   - **审计日志 / 历史**：`list_traces()` 选一次审查 → 事件表 + 最终报告
 - 启动：`uv run streamlit run app/ui.py`（端口 8501）
 
+### 3.6.1 HTTP API（app/api.py，FastAPI）
+
+- `GET /healthz`：健康检查
+- `POST /review`：multipart 上传 `file`（txt/md/pdf/docx，≤10MB，拒空文件/其他后缀 400/413）→ 落 `uploads/` → `run_contract()` → 返回 trace_id / contract_type / plan / risks / report / elapsed_ms
+- `GET /reviews/{trace_id}`：从 SQLite 审计库回查事件列表与最终报告（不存在 404）
+- 启动：`uv run uvicorn app.api:app --host 0.0.0.0 --port 8000`，Swagger 文档 `/docs`
+
 ### 3.7 Docker 部署（M5）
 
-- `Dockerfile`：`python:3.13-slim` + uv（`ghcr.io/astral-sh/uv:0.13`），`uv sync --frozen --no-install-project` 分层缓存依赖，启动 `streamlit run app/ui.py --server.port=8501 --server.address=0.0.0.0`
-- `docker-compose.yml`：映射 8501，`env_file: .env`（required: false），`./data:/app/data` 持久化审计库
+- `Dockerfile`：多阶段构建。阶段 1 `python:3.13-slim` + uv（`ghcr.io/astral-sh/uv:0.13`）执行 `uv sync --frozen --no-dev --no-install-project`（不装 dev 依赖、不预编译 pyc）；阶段 2 仅拷贝 `.venv` 与源码，镜像约 855MB（原单阶段 1.7GB）
+- `docker-compose.yml`：两个服务共用同一镜像 `contractguard:latest`——`contractguard`（Streamlit 8501）与 `contractguard-api`（uvicorn 8000，覆盖 command）；映射 `./data`（审计库）与 `./uploads`
 - `.dockerignore`：排除 `.venv/.git/.env/data/uploads/tests/evaluation/docs` 等
 
 ---
