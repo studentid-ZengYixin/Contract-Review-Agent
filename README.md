@@ -48,13 +48,14 @@
 | 评测项 | 数值 | 说明 / 出处 |
 |---|---|---|
 | 风险点识别（30 份标注评测集，7 类合同 / 129 个风险点，规则库同源标注） | **Recall 98.45% · Precision 86.99% · F1 92.36%** | 错误分析驱动二轮优化后复测；初测 88.37 / 81.43 / 84.76；存在过拟合风险，已如实披露。出处：`evaluation/results/error_analysis_2026-12-22.md` |
+| 基线对照（同 30 份 / 同规则库 / 同匹配口径：单次直出 1 次调用 vs 完整 Agent 5 次调用） | 基线 **99.22% / 87.07% / 92.75%**；Agent 98.45% / 86.99% / 92.36%（**ΔF1 −0.39pp**） | **在该评测集上多步流水线未优于单次直出**，已如实披露；对照目的是定位流水线的真实价值来源。出处：`evaluation/results/baseline_compare_2026-12-26.md` |
 | 盲标外样本（10 份独立新合同 / 27 个标注点，**条款级风险定位**第二口径） | **定位召回 88.9%（24 / 27）** | 自由文本标注、不比对风险类型字符串；AI 初标未经人工复核。出处：`evaluation/results/blind_eval_2026-12-22.md` |
 | 检测器拦截策略实验（21 条攻击样本 + 32 条正常调用，**回放**） | 拦截率 **100%** · 误报率 **0%** · 单次拦截 **< 0.1 ms** | 出处：`evaluation/results/attack_exp_2026-12-21.txt` |
 | 消融实验（plan / reflect 开关，30 份，初版规则下） | full 88.37 / 82.61 / 85.39；no_plan 90.70 / 84.17 / 87.31；no_reflect 89.15 / 82.14 / 85.50 | 出处：`evaluation/results/ablation_2026-12-21.txt` |
-| 端到端耗时（单合同，真实 LLM） | **约 6–12 s**（目标 < 60 s） | 本机实测记录：普通 `.docx` 约 8.0 s、触发 reflect 重做的演示合同约 11.9 s（见 `docs/DECISIONS.md`） |
+| 单份成本与耗时（单合同，真实 LLM） | **9.2 s · 5 次调用 · 输入 4690 tokens（缓存命中 3200）/ 输出 1580 · 约 ¥0.016 / 份** | 本机实测 `samples/劳动合同样本.txt`；单次直出基线约 ¥0.0075 / 份（30 份实测 45081 输入 / 23786 输出，合计 ¥0.2250）。出处：`evaluation/results/baseline_compare_2026-12-26.md`、运行输出 |
 | 工程质量 | 42 个 pytest · ruff · CI · SQLite 审计 · FastAPI · Docker 855 MB | `uv run pytest -q` / `uv run ruff check .` |
 
-> ⚠️ **口径说明**：① 主评测集的风险类型取自规则库，测的是**规则执行与条款定位能力**；另设 10 份盲标外样本测**条款级风险定位**（88.9%），两者口径不同、不可混称"准确率"；② 检测器实验是把"被攻陷后的工具调用"直接回放给拦截策略，验证的是策略本身，非端到端提示注入攻防。
+> ⚠️ **口径说明**：① 主评测集的风险类型取自规则库，测的是**规则执行与条款定位能力**；另设 10 份盲标外样本测**条款级风险定位**（88.9%），两者口径不同、不可混称"准确率"；② 检测器实验是把"被攻陷后的工具调用"直接回放给拦截策略，验证的是策略本身，非端到端提示注入攻防；③ 单次直出基线在同一 30 份评测集上与完整流水线持平（F1 差 −0.39pp），多步流水线的价值应说成"流程结构化、运行时护栏、审计可追溯、长合同与质量兜底"，而不是"指标更高"。
 
 ---
 
@@ -423,16 +424,40 @@ allow, decision = guard(tool_name, args, context)   # 节点调用前的便捷�
 
 **注**：本表跑于 12-21 初版规则 / 提示词；二轮规则 hint 与 risk_type 枚举优化后未重跑消融，结论趋势（plan≈全量规则、reflect 持平）预计不变，但绝对数值会随之上移。两者后续优化方向：plan 做更精准的规则筛选以真正减噪，reflect 从"带原因重试"改为"定向修补"。结果存档：[`evaluation/results/ablation_2026-12-21.txt`](evaluation/results/ablation_2026-12-21.txt)
 
-### 8.5 指标出处速查
+### 8.5 基线对照（单次直出 no-agent vs 完整 Agent 流水线）
+
+**问题**：多步流水线（intent → plan → split → extract → review）是否比"把合同全文 + 适用规则一次送 LLM"更强？
+
+**设计**（`evaluation/baseline.py`）：同一 30 份评测集、同一规则库、同一匹配口径（条款号归一化相等 + 风险类型相等 / 互相包含，与 `evaluation/eval.py` 一致）；基线不做 intent / plan / split / extract / reflect，一次性把合同全文 + 适用规则送 LLM，沿用 `ReviewResult` schema，不做 `coerce_risk_type` 归一化。
+
+| 配置 | LLM 调用 / 份 | Recall | Precision | F1 | 平均预测数 / 份 |
+|---|---|---|---|---|---|
+| 单次直出（no-agent 基线） | 1 | 99.22% | 87.07% | 92.75% | 4.9 |
+| 完整 Agent（8 节点流水线） | 5 | 98.45% | 86.99% | 92.36% | 4.9 |
+
+- 差值（Agent − 基线）：ΔRecall −0.78pp，ΔPrecision −0.09pp，ΔF1 −0.39pp
+- 基线 token 与费用（本机实测）：30 次调用，输入 45,081 tokens（缓存命中 28,288），输出 23,786 tokens，合计估算 ¥0.2250，**单份约 ¥0.0075**
+- 按合同类型（Recall）：劳动合同 95.5% vs 95.5%；房屋租赁 100% vs 100%；买卖合同 100% vs 95.5%；服务 / 保密 / 借款 / 合伙均为 100% vs 100%
+- 结果存档：[`evaluation/results/baseline_compare_2026-12-26.md`](evaluation/results/baseline_compare_2026-12-26.md)，基线预测缓存 `evaluation/results/baseline_predictions.json`
+
+**如实解读**：在"规则库同源标注 + 条款级类型匹配"这个口径下，**多步流水线没有跑赢单次直出**（F1 低 0.39pp，LLM 调用 5 次 vs 1 次）。原因与 8.4 消融结论一致：评测集的风险点与规则库同源、条款切分规整，单次直出一次就能覆盖；流水线额外引入的 plan 筛选并没减噪，split / extract 反而多花了调用。因此：
+
+- **不能**把"多步 Agent 准确率更高"当作卖点；
+- 流水线的真实价值应落在基线覆盖不到的地方：运行时检测器护栏（工具调用受约束）、SQLite 全链路审计可追溯、长合同分块、反思质量兜底与失败降级、结构化要素抽取与报告导出；
+- 这也是后续优化方向：要让流水线在指标上真正拉开差距，需要让 plan 筛掉无关规则、让 reflect 定向修补，或在**跨条款一致性 / 超长合同 / 对抗性输入**等基线短板上评测。
+
+### 8.6 指标出处速查
 
 | 指标 | 数值 | 出处 |
 |---|---|---|
 | 主评测集 Recall / Precision / F1（二轮） | 98.45% / 86.99% / 92.36% | `evaluation/results/error_analysis_2026-12-22.md` |
 | 主评测集初测 | 88.37% / 81.43% / 84.76% | `evaluation/results/2026-12-21_full.txt` |
+| 基线对照（单次直出 vs 完整 Agent） | 99.22 / 87.07 / 92.75 vs 98.45 / 86.99 / 92.36 | `evaluation/results/baseline_compare_2026-12-26.md` |
+| 基线单份成本（30 份实测） | ¥0.0075 / 份（合计 ¥0.2250） | `evaluation/results/baseline_compare_2026-12-26.md` |
+| 单份成本与耗时（完整 Agent，本机实测） | 9.2 s / 5 次调用 / 输入 4690（缓存 3200）/ 输出 1580 / 约 ¥0.016 | 运行输出（`run.py samples/劳动合同样本.txt`）+ 审计 `final.detail.usage` |
 | 盲标外样本条款级定位召回 | 88.9%（24 / 27） | `evaluation/results/blind_eval_2026-12-22.md` |
 | 检测器拦截率 / 误报率 / 延迟 | 100% / 0% / < 0.1 ms | `evaluation/results/attack_exp_2026-12-21.txt` |
 | 消融（full / no_plan / no_reflect） | 见 8.4 表 | `evaluation/results/ablation_2026-12-21.txt` |
-| 端到端耗时（单合同） | 约 6–12 s | `docs/DECISIONS.md`（端到端实测记录） |
 | Docker 镜像体积 | 约 855 MB（原 1.7 GB） | `docs/DECISIONS.md`（多阶段构建实测） |
 
 ---
@@ -568,7 +593,7 @@ uv run python -m evaluation.attack_exp --save
 # 消融实验（调用 DeepSeek，约 30 分钟）
 uv run python -m evaluation.ablation --save
 
-# 基线对照：单次直出（no-agent）vs 完整 Agent 流水线（调 DeepSeek，30 份本地预估约 ¥0.3–0.4）
+# 基线对照：单次直出（no-agent，1 次调用）vs 完整 Agent 流水线（5 次调用；30 份实测约 ¥0.23）
 uv run python -m evaluation.baseline --save
 uv run python -m evaluation.baseline --limit 5
 uv run python -m evaluation.baseline --cache evaluation/results/baseline_predictions.json
@@ -666,7 +691,8 @@ ContractGuard/
 3. **消融结论**：当前 plan / reflect 未带来指标增益（详见 8.4），属后续优化方向
 4. **plan 规则筛选保守**（宁全毋漏）；已用 `rule_digest()` 精简传给 plan 的规则字段，但 review 阶段仍重复传入完整规则 JSON（含 `legal_basis` / `suggestion`），可进一步按需裁剪
 5. **长合同治理**：review 已按条款字符预算分批（最多 4 批）+ 风险去重；split 已按行分块（12000 字符、最多 4 块）；仍缺少基于 token 预算的细粒度 map-reduce 与跨块条款归并
-6. **API 为同步接口**：`POST /review` 在请求内同步完成审查（单合同 6–12 s），高并发场景需改为异步任务队列（如 Celery / ARQ）+ 轮询 / SSE；已内置可选 API Key 鉴权与按 IP 限流（默认关闭），仍为单进程内存计数，仅适合内网 / 演示使用
+6. **API 为同步接口**：`POST /review` 在请求内同步完成审查（单合同约 9 s），高并发场景需改为异步任务队列（如 Celery / ARQ）+ 轮询 / SSE；已内置可选 API Key 鉴权与按 IP 限流（默认关闭），仍为单进程内存计数，仅适合内网 / 演示使用
+7. **多步流水线未跑赢单次直出**：同 30 份评测集上基线（1 次 LLM 调用）F1 92.75% 略高于完整 Agent（5 次调用）92.36%（ΔF1 −0.39pp，详见 8.5）；当前流水线的价值在结构化流程、运行时护栏、审计可追溯与质量兜底，不是指标优势
 
 **后续方向**
 
@@ -674,8 +700,9 @@ ContractGuard/
 - 低置信度（low）额外发现单列"提示项"，不计入误报
 - 同条款多规则命中时的类型优先级约定
 - 二轮规则 / 提示词下重跑 plan / reflect 消融
+- 针对基线短板做差异化：让 plan 真正筛掉无关规则、reflect 定向修补；在跨条款一致性 / 超长合同 / 对抗性输入上评测流水线的增益
 - 真实 tool-calling 端到端提示注入攻防实验
-- 跑基线对照（`evaluation/baseline.py`）并回填结果；review 规则传参进一步裁剪
+- review 规则传参进一步裁剪（当前仍传完整规则 JSON）
 - API 异步化 + 多进程限流 / 用量持久化
 
 ---
@@ -696,6 +723,9 @@ ContractGuard/
 
 **Q5：为什么用规则库而不是法律 RAG？**
 项目目标是合同审查流程的 Agent 编排与运行时护栏，规则库（JSON，26 条，可热更新）能给出确定、可评测、可追溯的依据；重型 RAG 会引入语料、向量库与召回评测等额外变量，不在当前范围内。
+
+**Q6：多步流水线比"一次直出"更强吗？**
+在同一 30 份评测集上**没有**：单次直出基线 Recall 99.22% / Precision 87.07% / F1 92.75%，完整 Agent 98.45% / 86.99% / 92.36%（ΔF1 −0.39pp），且调用 1 次 vs 5 次、成本约 ¥0.0075 vs ¥0.016 每份（8.5）。所以项目的卖点是流程结构化、检测器护栏、全链路审计、长合同分块与反思降级，而不是"多步更准"；要拉开差距需要在基线短板（跨条款一致性、超长合同、对抗输入）上做优化与评测。
 
 ---
 
@@ -725,7 +755,7 @@ ContractGuard/
 - `2026-12-22`：修复 SQLite 连接泄漏 / 检测器单例状态污染 / 合同类型静默退化 / 风险重复 / 长合同分批 / 递归脱敏；新增 FastAPI、错误分析、Docker 多阶段瘦身；二轮规则与提示词优化；新增盲标外样本评测与 10 份盲标数据
 - `2026-12-22`：README 与文档整理，统一版权署名
 - `2026-12-25`：README 详细版改版（16 节）
-- `2026-12-26`：新增 token / 费用计量（结果、审计、CLI、UI、API 全链路）、API 可选 API Key 鉴权与限流、split 长合同分块、plan 规则精简视图、基线对照脚本 `evaluation/baseline.py`；测试 30 → 42 个
+- `2026-12-26`：新增 token / 费用计量（结果、审计、CLI、UI、API 全链路）、API 可选 API Key 鉴权与限流、split 长合同分块、plan 规则精简视图、基线对照脚本 `evaluation/baseline.py`；测试 30 → 42 个；实测基线对照（30 份：基线 F1 92.75% vs Agent 92.36%，基线 ¥0.0075 / 份）与单份成本（9.2 s / ¥0.016）
 
 ## License
 

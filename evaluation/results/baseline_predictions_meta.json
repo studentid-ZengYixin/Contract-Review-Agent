@@ -1,0 +1,12 @@
+{
+ "usage": {
+  "calls": 30,
+  "prompt_tokens": 45081,
+  "completion_tokens": 23786,
+  "cached_tokens": 28288,
+  "total_tokens": 68867,
+  "estimated_cost": 0.225006,
+  "currency": "CNY"
+ },
+ "n": 30
+}

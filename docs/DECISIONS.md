@@ -199,3 +199,14 @@
 - **基线对照脚本**：新增 `evaluation/baseline.py`——同一评测集 / 规则库 / 匹配口径下，比较「单次直出（no-agent，1 次 LLM 调用）」与「完整 Agent（5 次 LLM 调用）」，复用 `predictions.json` 零成本对照，基线预测缓存 `baseline_predictions.json`；**本轮只落代码，未调用真实 LLM**（按付费调用前先给预估的约定，等确认后再跑）
 - **测试**：30 → 42 个（新增 `test_usage.py` 5、`test_split_chunks.py` 5，`test_rules_normalize.py` +1，`test_api.py` +1）；`ruff` 全过
 - 待办（需确认费用后执行）：跑基线对照（30 份，本地粗估 ¥0.3–0.4）、跑 1 份合同实测单份 token / 费用回填 README
+
+## 2026-12-26 基线对照与单份成本实测（用户确认后执行）
+
+- **基线对照**（`uv run python -m evaluation.baseline --save`，30 份）：
+  - 基线（单次直出，1 次调用）：Recall **99.22%** / Precision **87.07%** / F1 **92.75%**，平均预测 4.9 条 / 份
+  - 完整 Agent（5 次调用）：98.45% / 86.99% / 92.36%；差值 ΔRecall −0.78pp、ΔPrecision −0.09pp、ΔF1 −0.39pp
+  - 基线 token 与费用（本机实测）：30 次调用，输入 45,081 tokens（缓存命中 28,288），输出 23,786 tokens，合计估算 **¥0.2250**，单份约 **¥0.0075**
+  - 存档：`evaluation/results/baseline_compare_2026-12-26.md`、`baseline_predictions.json`、`baseline_predictions_meta.json`
+  - **如实结论**：在「规则库同源标注 + 条款级类型匹配」口径下，多步流水线没有跑赢单次直出；与 12-21 消融结论一致。流水线价值重新定位为流程结构化、运行时护栏、全链路审计、长合同分块与反思降级，而非指标优势。README §1 表、§8.5、§14 局限、§15 Q6 已如实回填
+- **单份成本实测**（`uv run python run.py samples/劳动合同样本.txt`）：5 次 LLM 调用，输入 4,690 tokens（缓存命中 3,200）/ 输出 1,580 tokens，估算费用 **¥0.0157**，耗时 **9.2 s**（trace_id `bc6195f243a94cb7`）
+- 待办：分析流水线为何未胜基线（plan 真正筛规则 / reflect 定向修补 / 跨条款一致性与长合同评测）；review 规则传参裁剪；如需在新版下重跑主评测（30 份，粗估 ¥2–3）另行确认
