@@ -220,3 +220,8 @@
 - `stop_docker.ps1`：`docker compose down`（保留 `./data`、`./uploads`）；`-QuitDesktop` 同时退出 Docker Desktop；只作用于本项目 compose，不动本机其他容器
 - 验证：本机 start / stop 在 PowerShell 7 与 Windows PowerShell 5.1 两条路径均通过（健康检查 200 ok → 停止后 8501 释放）；Docker 路径实测 `start_docker.ps1 -NoBrowser` 起容器后 8501 返回 `ok`、8000 `/healthz` 返回 `{"status":"ok"}`，`stop_docker.ps1` 后两个容器与网络均被移除
 - README 补 §9.7 一键脚本与目录树；`.vscode/` 加入 `.gitignore`
+## 2026-12-26 取消容器开机自启（Docker Desktop 不再随 Windows 登录启动）
+
+- `docker-compose.yml` 两个服务 `restart: unless-stopped` → `restart: "no"`：ContractGuard 容器不再随 Docker 引擎启动自动拉起，只有 `docker-start.bat` / `docker compose up -d` 才启动（`docker-stop.bat` 仍 `docker compose down` 清理）
+- 本机其他项目容器（`law-mysql` / `law-frontend` / `law-backend`）原为 `unless-stopped`，随 Docker 启动自动运行；已 `docker update --restart=no` 并停止（其 compose 文件若仍写 `unless-stopped`，下次重建会恢复，需自行改）
+- 删除 Windows 登录自启项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Docker Desktop`（Docker Desktop 设置里 `AutoStart` 本就为 false，但注册表 Run 项仍在）；随后 `docker-stop.ps1 -QuitDesktop` 退出 Docker Desktop 并 `wsl --shutdown` 关闭 docker-desktop 发行版，确认引擎已停

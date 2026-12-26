@@ -551,6 +551,7 @@ docker compose down                # 停止并移除容器（数据卷保留）
 - `docker-start.bat` 默认**不重建镜像**：检测到本地已有 `contractguard:latest` 时用 `docker compose up -d --no-build` 直接起容器（秒级）；只有镜像不存在、或显式传 `-Build` 时才执行 `docker compose up -d --build`（会重新拉取基础镜像，网络慢时可能耗时数分钟）
 - 参数直接跟在脚本名后，例如 `start.bat -NoBrowser`、`docker-start.bat -Build`（改代码后重建镜像）、`docker-stop.bat -QuitDesktop`（关闭容器后连同 Docker Desktop 一起退出）
 - 一键关闭只影响 ContractGuard 自己的容器（`docker compose down` 作用于本项目），不会动本机其他项目的容器
+- `docker-compose.yml` 里两个服务的 `restart` 设为 `"no"`：容器**不会**随 Docker Desktop 启动 / 开机自动拉起，只在运行 `docker-start.bat` 时才启动，避免后台常驻占内存
 
 ---
 

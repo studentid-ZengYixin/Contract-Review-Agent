@@ -16,7 +16,8 @@ services:
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads
-    restart: unless-stopped
+    # 不随 Docker 启动自动拉起（避免开机/打开 Docker Desktop 后后台常驻）；需要时用 docker-start.bat 启动
+    restart: "no"
 
   api:
     <<: *contractguard
@@ -33,4 +34,5 @@ services:
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads
-    restart: unless-stopped
+    # 不随 Docker 启动自动拉起（避免开机/打开 Docker Desktop 后后台常驻）；需要时用 docker-start.bat 启动
+    restart: "no"
