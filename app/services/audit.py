@@ -180,10 +180,11 @@ def log_tool_call(tool_name: str, args: dict | None, allow: bool, reason: str, a
             detector_decision=decision, detail="allow" if allow else "block")
 
 
-def log_final(contract_hash: str, report: str, error: str, elapsed_ms: float) -> None:
+def log_final(contract_hash: str, report: str, error: str, elapsed_ms: float,
+              usage: dict | None = None) -> None:
     detail = json.dumps(
         {"elapsed_ms": round(elapsed_ms, 1), "error": error,
-         "report_len": len(report), "report": report},
+         "report_len": len(report), "report": report, "usage": usage or {}},
         ensure_ascii=False,
     )
     _insert(None, contract_hash=contract_hash, node_name="final",

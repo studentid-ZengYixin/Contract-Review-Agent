@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.state import ContractState
 from app.services.detector import guard
-from app.services.rules import filter_applicable_rules
+from app.services.rules import filter_applicable_rules, rule_digest
 
 
 class PlanResult(BaseModel):
@@ -48,7 +48,7 @@ def plan_node(state: ContractState, chain, rules: list) -> dict:
         result = chain.invoke({
             "contract_type": contract_type,
             "text": state["raw_text"][:3000],
-            "rules": json.dumps(candidates, ensure_ascii=False, indent=2),
+            "rules": json.dumps(rule_digest(candidates), ensure_ascii=False),
         })
     except Exception:
         return {"plan": _fallback()}

@@ -188,3 +188,14 @@
 
 - 按项目最新状态重写 `README.md` 为详细版（16 节）：项目亮点与量化成果、界面预览、系统架构（编排图 + 分层视图 + 调用链）、8 节点详解、规则库 26 条清单、运行时检测器策略表、审计日志表结构、三套量化评测 + 指标出处速查、快速开始（CLI / Streamlit / API / Docker）、配置项表、测试与质量门禁、完整目录结构、隐私与免责声明、已知局限与后续方向、口径说明与常见疑问、文档与里程碑
 - 同步清理 README 中的过程性口径提示，统一改为"口径说明与常见疑问"；文档索引只保留 PRD / TECH / DECISIONS 三类技术文档
+
+## 2026-12-26 工程加固（成本计量 / API 防护 / 长合同分块 / 基线对照）
+
+- **token 用量与费用计量**：新增 `app/services/usage.py`（`Usage` + `usage_scope()` ContextVar 隔离 + `record_usage()`）；`app/llm.py` 的 `structured_chain()` 从 `AIMessage.usage_metadata` 累计调用次数 / 输入 / 输出 / 缓存命中 tokens；`runner.run_contract()` 附加 `result["usage"]`，写入审计 `final.detail.usage`，并透传到 CLI 输出、Streamlit 指标行、`POST /review` 与 `GET /reviews/{trace_id}`
+  - 单价可配置（`DEEPSEEK_PRICE_INPUT_PER_M` / `DEEPSEEK_PRICE_CACHE_HIT_PER_M` / `DEEPSEEK_PRICE_OUTPUT_PER_M`，默认按 DeepSeek 官网高峰价 2 / 0.04 / 8 元每百万 tokens）；费用为估算值
+- **API 可选防护**：`API_KEY` 非空时 `/review` 与 `/reviews/{trace_id}` 校验请求头 `X-API-Key`（401）；`RATE_LIMIT_PER_MINUTE > 0` 时按客户端 IP 做 60 秒滑动窗口限流（429 + Retry-After）；`/healthz` 不鉴权；默认均为关闭
+- **长合同分块**：`split.py` 新增 `split_text_chunks()`（12000 字符 / 每块、按行切、超长行硬切、最多 4 块并将尾部并入最后一块），`split_node` 逐块调用并合并条款
+- **plan 规则精简传参**：`rules.rule_digest()` 只输出 `rule_id / rule_name / risk_type / match_hint`（去掉 legal_basis / suggestion / applicable_types）
+- **基线对照脚本**：新增 `evaluation/baseline.py`——同一评测集 / 规则库 / 匹配口径下，比较「单次直出（no-agent，1 次 LLM 调用）」与「完整 Agent（5 次 LLM 调用）」，复用 `predictions.json` 零成本对照，基线预测缓存 `baseline_predictions.json`；**本轮只落代码，未调用真实 LLM**（按付费调用前先给预估的约定，等确认后再跑）
+- **测试**：30 → 42 个（新增 `test_usage.py` 5、`test_split_chunks.py` 5，`test_rules_normalize.py` +1，`test_api.py` +1）；`ruff` 全过
+- 待办（需确认费用后执行）：跑基线对照（30 份，本地粗估 ¥0.3–0.4）、跑 1 份合同实测单份 token / 费用回填 README

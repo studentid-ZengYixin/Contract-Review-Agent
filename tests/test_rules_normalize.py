@@ -1,6 +1,12 @@
 """合同类型归一化 + 规则过滤 + review 去重/分批 单元测试（pytest，不依赖 LLM）"""
 from app.agent.nodes.review import batch_clause_texts, coerce_risk_type, dedupe_risks
-from app.services.rules import CONTRACT_TYPES, filter_applicable_rules, load_rules, normalize_contract_type
+from app.services.rules import (
+    CONTRACT_TYPES,
+    filter_applicable_rules,
+    load_rules,
+    normalize_contract_type,
+    rule_digest,
+)
 
 
 def test_normalize_contract_type():
@@ -53,3 +59,13 @@ def test_batch_clause_texts():
     joined = "\n".join(batches)
     for i in range(1, 11):
         assert joined.count(f"[第{i}条]") == 1, f"第{i}条缺失或重复"
+
+
+def test_rule_digest_drops_heavy_fields():
+    rules = load_rules()
+    digest = rule_digest(rules)
+    assert len(digest) == len(rules)
+    assert set(digest[0].keys()) == {"rule_id", "rule_name", "risk_type", "match_hint"}
+    # 精简后应显著短于完整规则 JSON（legal_basis / suggestion 占大头）
+    import json
+    assert len(json.dumps(digest, ensure_ascii=False)) < len(json.dumps(rules, ensure_ascii=False)) * 0.6

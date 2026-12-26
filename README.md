@@ -38,9 +38,10 @@
 - **26 条 JSON 规则库**：覆盖 7 类合同（劳动 / 房屋租赁 / 买卖 / 服务 / 保密 / 借款 / 合伙）+ 3 条通用规则，改 JSON 不改代码
 - **运行时检测器**：拦截越权工具、危险参数与异常循环；每次审查独立检测器实例（ContextVar 隔离），不串状态
 - **SQLite 全链路审计**：每次审查一个 `trace_id`，记录节点耗时、工具调用参数（递归脱敏）、检测器决策与最终报告
-- **三种使用入口**：CLI（`run.py`）、Streamlit 界面（`:8501`）、FastAPI HTTP 接口（`:8000`，含 `/docs`）
-- **可复现的量化评测**：30 份主评测集 + 10 份盲标外样本 + 21 条攻击样本回放实验 + plan/reflect 消融实验，结果全部存档
-- **工程质量**：30 个 pytest 用例（不调 LLM、零成本）· ruff 代码检查 · GitHub Actions CI · 多阶段 Docker 镜像（本机实测约 855 MB）
+- **三种使用入口**：CLI（`run.py`）、Streamlit 界面（`:8501`）、FastAPI HTTP 接口（`:8000`，含 `/docs`；可选 API Key 鉴权 + 按 IP 限流）
+- **token 用量与费用计量**：每次审查独立累计 LLM 调用次数、输入 / 输出 / 缓存命中 tokens，按可配置单价估算费用，写入审计 `final` 事件并在 CLI / UI / API 返回
+- **可复现的量化评测**：30 份主评测集 + 10 份盲标外样本 + 21 条攻击样本回放实验 + plan/reflect 消融实验 + 单次直出基线对照脚本，结果全部存档
+- **工程质量**：42 个 pytest 用例（不调 LLM、零成本）· ruff 代码检查 · GitHub Actions CI · 多阶段 Docker 镜像（本机实测约 855 MB）
 
 **量化成果（可复现）**
 
@@ -51,7 +52,7 @@
 | 检测器拦截策略实验（21 条攻击样本 + 32 条正常调用，**回放**） | 拦截率 **100%** · 误报率 **0%** · 单次拦截 **< 0.1 ms** | 出处：`evaluation/results/attack_exp_2026-12-21.txt` |
 | 消融实验（plan / reflect 开关，30 份，初版规则下） | full 88.37 / 82.61 / 85.39；no_plan 90.70 / 84.17 / 87.31；no_reflect 89.15 / 82.14 / 85.50 | 出处：`evaluation/results/ablation_2026-12-21.txt` |
 | 端到端耗时（单合同，真实 LLM） | **约 6–12 s**（目标 < 60 s） | 本机实测记录：普通 `.docx` 约 8.0 s、触发 reflect 重做的演示合同约 11.9 s（见 `docs/DECISIONS.md`） |
-| 工程质量 | 30 个 pytest · ruff · CI · SQLite 审计 · FastAPI · Docker 855 MB | `uv run pytest -q` / `uv run ruff check .` |
+| 工程质量 | 42 个 pytest · ruff · CI · SQLite 审计 · FastAPI · Docker 855 MB | `uv run pytest -q` / `uv run ruff check .` |
 
 > ⚠️ **口径说明**：① 主评测集的风险类型取自规则库，测的是**规则执行与条款定位能力**；另设 10 份盲标外样本测**条款级风险定位**（88.9%），两者口径不同、不可混称"准确率"；② 检测器实验是把"被攻陷后的工具调用"直接回放给拦截策略，验证的是策略本身，非端到端提示注入攻防。
 
@@ -104,17 +105,17 @@ flowchart TD
 |---|---|---|
 | 接入层 | `run.py` · `app/ui.py` · `app/api.py` | 命令行、Streamlit 界面、FastAPI HTTP 接口 |
 | 编排层 | `app/agent/graph.py` · `app/agent/nodes/*.py` · `app/agent/state.py` | LangGraph 状态机、条件边、节点耗时埋点 |
-| 能力层 | `app/llm.py` · `app/services/rules.py` · `app/services/detector.py` · `app/services/audit.py` · `app/services/runner.py` | 结构化 LLM 调用、规则库、运行时检测器、审计日志、统一审查入口 |
+| 能力层 | `app/llm.py` · `app/services/rules.py` · `app/services/detector.py` · `app/services/audit.py` · `app/services/usage.py` · `app/services/runner.py` | 结构化 LLM 调用、规则库、运行时检测器、审计日志、token 用量 / 费用统计、统一审查入口 |
 | 数据层 | `app/data/rules.json` · `data/audit.db` · `uploads/` | 规则库、审计库、上传合同落盘（后两者已 gitignore） |
 | 支撑 | `app/config.py` · `Dockerfile` · `docker-compose.yml` · `.github/workflows/ci.yml` | 环境配置、容器化部署、CI 质量门禁 |
 
 ### 3.3 一次审查的调用链
 
 1. 调用方（CLI / Streamlit / API）→ `runner.run_contract(file_path)`
-2. 生成 `trace_id`，计算合同文件 `sha256`，进入 `audit.trace_scope(trace_id)` 与 `detector_scope()`（本次审查独享一个 `RuntimeDetector`）
-3. `graph.invoke({"file_path": ...})` 执行 8 个节点；每个节点动作前 `guard(工具名, 参数)` 过检测器，决策自动落审计库
-4. 节点耗时由 `graph._instrument()` 统一记录；最终 `log_final()` 写入总耗时、错误与完整报告
-5. 返回最终 state，并附加 `trace_id` / `contract_hash` / `elapsed_ms`
+2. 生成 `trace_id`，计算合同文件 `sha256`，进入 `audit.trace_scope(trace_id)`、`detector_scope()`（本次审查独享一个 `RuntimeDetector`）与 `usage_scope()`（独立 token / 费用累计器）
+3. `graph.invoke({"file_path": ...})` 执行 8 个节点；每个节点动作前 `guard(工具名, 参数)` 过检测器，决策自动落审计库；每次结构化 LLM 调用从 `usage_metadata` 累计 token
+4. 节点耗时由 `graph._instrument()` 统一记录；最终 `log_final()` 写入总耗时、错误、完整报告与 `usage` 汇总
+5. 返回最终 state，并附加 `trace_id` / `contract_hash` / `elapsed_ms` / `usage`
 
 ---
 
@@ -146,11 +147,13 @@ flowchart TD
 
 - Pydantic 输出：`focus_dimensions: list[str]`、`selected_rule_ids: list[str]`、`reason: str`
 - 候选规则只传"适用于当前合同类型"的规则（含通用规则），`selected_rule_ids` 只保留候选内的 id
+- **规则精简传参**：传给 plan 的候选规则走 `rule_digest()`，只保留 `rule_id / rule_name / risk_type / match_hint` 四个字段（去掉 `legal_basis / suggestion / applicable_types` 等大字段），显著降低重复传参 token
 - 兜底：规划调用失败，或选中的规则数 < 候选的 60% 时，降级为启用全部适用规则（保 Recall）
 
 ### 4.4 split（条款切分）
 
 - 输出 `Clause{no, title, content}` 与 `SplitResult{clauses}`
+- **长合同分块**：`split_text_chunks()` 按 12000 字符预算按行分块（单行超长时硬切），最多 4 块（兼容检测器连续调用上限 5），逐块切分后合并条款；短合同仍只调用 1 次
 - 当 `state.rework_reason` 非空（反思回灌）时，把原因写进提示词，要求改进切分质量
 
 ### 4.5 extract（要素抽取）
@@ -305,7 +308,7 @@ allow, decision = guard(tool_name, args, context)   # 节点调用前的便捷�
 | `tool_name` | 工具名（如 `call_llm:review`、`read_file`） |
 | `tool_args` | 工具参数（脱敏后 JSON 字符串） |
 | `detector_decision` | 检测器决策，如 `allow: 正常调用`、`block: 越权工具调用：send_email` |
-| `detail` | `run_start` / `allow` / `block` / 最终 JSON（总耗时、错误、报告） |
+| `detail` | `run_start` / `allow` / `block` / 最终 JSON（总耗时、错误、报告、`usage` 用量与估算费用） |
 | `timestamp` | ISO 时间 |
 
 **实现要点**
@@ -481,14 +484,17 @@ uv run uvicorn app.api:app --host 0.0.0.0 --port 8000    # Swagger 文档：http
 
 curl -X POST -F "file=@samples/劳动合同样本.docx" http://localhost:8000/review
 curl http://localhost:8000/reviews/<trace_id>
+# 如配置了 API_KEY，需带请求头： -H "X-API-Key: <你的 key>"
 ```
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/healthz` | 健康检查，返回 `{"status": "ok"}` |
-| `POST` | `/review` | 上传合同文件（multipart 字段 `file`；支持 txt / md / pdf / docx，≤ 10 MB；空文件 400，格式不支持 400，超过 10 MB 413），同步返回 `trace_id / contract_hash / elapsed_ms / error / contract_type / plan / risks / report` |
-| `GET` | `/reviews/{trace_id}` | 按 trace_id 回查完整审计事件列表与最终报告（数据来自 SQLite 审计库）；不存在返回 404 |
+| `GET` | `/healthz` | 健康检查，返回 `{"status": "ok"}`（不鉴权） |
+| `POST` | `/review` | 上传合同文件（multipart 字段 `file`；支持 txt / md / pdf / docx，≤ 10 MB；空文件 400，格式不支持 400，超过 10 MB 413），同步返回 `trace_id / contract_hash / elapsed_ms / error / contract_type / plan / risks / report / usage` |
+| `GET` | `/reviews/{trace_id}` | 按 trace_id 回查完整审计事件列表、最终报告与 `usage`（数据来自 SQLite 审计库）；不存在返回 404 |
 
+- **可选鉴权**：`API_KEY` 非空时，`/review` 与 `/reviews/{trace_id}` 要求请求头 `X-API-Key` 匹配，否则 401；默认关闭（空值）
+- **可选限流**：`RATE_LIMIT_PER_MINUTE > 0` 时，按客户端 IP 做 60 秒滑动窗口计数，超限返回 429 并带 `Retry-After`；默认关闭（0）
 - `POST /review` 有错误且无报告时返回 500，其余返回 200
 - 上传文件以 `时间戳_清洗后的文件名` 形式保存到 `uploads/`
 
@@ -520,8 +526,19 @@ docker compose down                # 停止并移除容器（数据卷保留）
 | `DEEPSEEK_TEMPERATURE` | `0` | 温度（审查 / 抽取用 0，尽量可复现） |
 | `DEEPSEEK_TIMEOUT` | `60` | 单次 LLM 请求超时（秒） |
 | `AUDIT_DB_PATH` | `data/audit.db` | SQLite 审计库路径（Docker 中为 `/app/data/audit.db`） |
+| `DEEPSEEK_PRICE_INPUT_PER_M` | `2.0` | 费用估算：输入（缓存未命中）单价，元 / 百万 tokens（默认按高峰价，可调） |
+| `DEEPSEEK_PRICE_CACHE_HIT_PER_M` | `0.04` | 费用估算：输入（缓存命中）单价，元 / 百万 tokens |
+| `DEEPSEEK_PRICE_OUTPUT_PER_M` | `8.0` | 费用估算：输出单价，元 / 百万 tokens |
+| `API_KEY` | 空 | 非空时启用 HTTP API 鉴权（请求头 `X-API-Key`） |
+| `RATE_LIMIT_PER_MINUTE` | `0` | > 0 时启用按客户端 IP 的每分钟限流（0 = 关闭） |
 
-LLM 封装统一在 `app/llm.py`：`get_llm()`（`max_retries=2`）、`structured_chain()`（结构化输出 + 代码围栏兜底）、`invoke_with_retry()`（失败重试 1 次）。
+LLM 封装统一在 `app/llm.py`：`get_llm()`（`max_retries=2`）、`structured_chain()`（结构化输出 + 代码围栏兜底 + 回调 `record_usage()` 统计 token）、`invoke_with_retry()`（失败重试 1 次）。
+
+**token 用量与费用计量**（`app/services/usage.py`）
+
+- 每次 `run_contract` 进入独立的 `usage_scope()`（ContextVar 隔离），`structured_chain()` 从响应 `usage_metadata` 累计：LLM 调用次数、`prompt_tokens`、`completion_tokens`、`cached_tokens`
+- 费用按 `settings` 中三个单价估算：`(未命中输入 × 输入单价 + 缓存命中 × 缓存单价 + 输出 × 输出单价) / 1,000,000`（单位：元）
+- 汇总写入结果 `result["usage"]`、审计 `final` 事件的 `detail.usage`，并在 CLI 输出、Streamlit 指标行、`POST /review` 与 `GET /reviews/{trace_id}` 返回
 
 ---
 
@@ -550,9 +567,14 @@ uv run python -m evaluation.attack_exp --save
 
 # 消融实验（调用 DeepSeek，约 30 分钟）
 uv run python -m evaluation.ablation --save
+
+# 基线对照：单次直出（no-agent）vs 完整 Agent 流水线（调 DeepSeek，30 份本地预估约 ¥0.3–0.4）
+uv run python -m evaluation.baseline --save
+uv run python -m evaluation.baseline --limit 5
+uv run python -m evaluation.baseline --cache evaluation/results/baseline_predictions.json
 ```
 
-**测试用例（共 30 个，7 个文件）**
+**测试用例（共 42 个，9 个文件）**
 
 | 文件 | 用例数 | 覆盖点 |
 |---|---|---|
@@ -561,8 +583,10 @@ uv run python -m evaluation.ablation --save
 | `tests/test_reflect.py` | 4 | error 时条件边优先走 report / 正常路由 / error 时清除 needs_rework / 最大重试降级 |
 | `tests/test_attack_exp.py` | 3 | 对照组全放行 / 全部攻击样本被拦截 / 正常调用无误报 |
 | `tests/test_llm_parse.py` | 3 | 剥离 ```` ```json ```` 围栏 / 纯 JSON 解析 / 裸围栏剥离 |
-| `tests/test_rules_normalize.py` | 5 | 合同类型归一化 / 规则过滤容忍空白 / 风险去重 / risk_type 收敛 / 条款分批 |
-| `tests/test_api.py` | 2 | API 正常流程 / 非法输入拒绝 |
+| `tests/test_rules_normalize.py` | 6 | 合同类型归一化 / 规则过滤容忍空白 / 风险去重 / risk_type 收敛 / 条款分批 / 规则精简视图 |
+| `tests/test_api.py` | 3 | API 正常流程 / 非法输入拒绝 / API Key 鉴权 + 限流 429 |
+| `tests/test_usage.py` | 5 | 用量累计与费用公式 / scope 外不累计 / 嵌套 scope 隔离 / 缺失 metadata 容错 / structured_chain 记录 usage |
+| `tests/test_split_chunks.py` | 5 | 短文本单块 / 按行分块 / 超长行硬切 / 块数上限合并 / split 节点分批调用 |
 
 **CI（`.github/workflows/ci.yml`）**
 
@@ -586,23 +610,25 @@ ContractGuard/
 │   │   ├── graph.py           # LangGraph 编排（条件边 + 消融开关 + 节点耗时埋点）
 │   │   └── nodes/             # parse / intent / plan / split / extract / review / reflect / report
 │   ├── services/
-│   │   ├── rules.py           # 规则库加载、类型归一化与过滤
+│   │   ├── rules.py           # 规则库加载、类型归一化与过滤、rule_digest 精简视图
 │   │   ├── detector.py        # 运行时检测器（RuntimeDetector + detector_scope）
 │   │   ├── audit.py           # SQLite 审计日志（trace / 节点耗时 / 工具调用 / 脱敏）
-│   │   └── runner.py          # 统一审查入口（一次审查 = 一个 trace + 独立检测器）
+│   │   ├── usage.py           # token 用量与费用计量（usage_scope / record_usage）
+│   │   └── runner.py          # 统一审查入口（一次审查 = 一个 trace + 独立检测器 + 独立用量统计）
 │   └── data/rules.json        # 内置规则库（26 条：R001–R026）
 ├── evaluation/
 │   ├── data/                  # 30 份评测合同按合同类型拆分（labor / lease / sale / service / nda / loan / partnership）
 │   ├── dataset.py             # 30 份标注评测集汇总（129 个风险点）
 │   ├── eval.py                # 风险点识别评测（Recall / Precision / F1）
 │   ├── error_analysis.py      # 错误分析（FN / FP 归类 + 预测缓存）
+│   ├── baseline.py            # 基线对照：单次直出（no-agent）vs 完整 Agent 流水线
 │   ├── blind_data.py          # 10 份盲标外样本（自由文本标注）
 │   ├── blind_eval.py          # 盲标外样本评测（条款级定位召回）
 │   ├── attack_data.py         # 攻击样本 21 条 + 正常调用会话
 │   ├── attack_exp.py          # 检测器拦截策略对比实验
 │   ├── ablation.py            # 消融实验（plan / reflect 开关）
 │   └── results/               # 评测结果存档（报告 / 预测缓存）
-├── tests/                     # 30 个 pytest 用例（detector / audit / reflect / attack / llm_parse / rules / api）
+├── tests/                     # 42 个 pytest 用例（detector / audit / reflect / attack / llm_parse / rules / api / usage / split）
 ├── samples/                   # 内置样本：劳动合同样本 txt / docx / pdf、反思重做演示合同
 ├── docs/
 │   ├── PRD.md                 # 需求文档 v2.0
@@ -638,9 +664,9 @@ ContractGuard/
 1. **主评测集为规则同源标注 + 条款级代理指标**（30 份），测规则执行与类型输出；已另设 10 份盲标外样本测条款级风险定位（召回 88.9%），但该盲标标注由 AI 初标、**未经执业律师 / 人工复核**，样本量小，仅作趋势参考
 2. **检测器策略实验为确定性回放**（回放"被攻陷后的工具调用"，非真实 LLM 被诱导实测）；检测器是应用层护栏（循环检测按连续同名工具计数、路径校验为特征黑名单），不是安全边界
 3. **消融结论**：当前 plan / reflect 未带来指标增益（详见 8.4），属后续优化方向
-4. **plan 规则筛选保守**（宁全毋漏），token 大头是规则 JSON 重复传参，可精简为 `rule_id + risk_type + level + match_hint`
-5. **长合同治理**：review 已按条款字符预算分批（最多 4 批）+ 风险去重；split 仍整篇送入，超长合同（> 数万字）缺少 token 计数与 map-reduce 切分
-6. **API 为同步接口**：`POST /review` 在请求内同步完成审查（单合同 6–12 s），高并发场景需改为异步任务队列（如 Celery / ARQ）+ 轮询 / SSE；当前无鉴权与限流，仅适合内网 / 演示使用
+4. **plan 规则筛选保守**（宁全毋漏）；已用 `rule_digest()` 精简传给 plan 的规则字段，但 review 阶段仍重复传入完整规则 JSON（含 `legal_basis` / `suggestion`），可进一步按需裁剪
+5. **长合同治理**：review 已按条款字符预算分批（最多 4 批）+ 风险去重；split 已按行分块（12000 字符、最多 4 块）；仍缺少基于 token 预算的细粒度 map-reduce 与跨块条款归并
+6. **API 为同步接口**：`POST /review` 在请求内同步完成审查（单合同 6–12 s），高并发场景需改为异步任务队列（如 Celery / ARQ）+ 轮询 / SSE；已内置可选 API Key 鉴权与按 IP 限流（默认关闭），仍为单进程内存计数，仅适合内网 / 演示使用
 
 **后续方向**
 
@@ -649,8 +675,8 @@ ContractGuard/
 - 同条款多规则命中时的类型优先级约定
 - 二轮规则 / 提示词下重跑 plan / reflect 消融
 - 真实 tool-calling 端到端提示注入攻防实验
-- 规则 JSON 精简传参（降低 token 成本）、split 超长合同 map-reduce
-- API 异步化 + 鉴权 / 限流
+- 跑基线对照（`evaluation/baseline.py`）并回填结果；review 规则传参进一步裁剪
+- API 异步化 + 多进程限流 / 用量持久化
 
 ---
 
@@ -691,12 +717,15 @@ ContractGuard/
 | M4 | 运行时检测器 + 单元测试 + 攻击注入对比实验（拦截率 100% / 误报率 0% / <0.1 ms） | ✅ |
 | M5 | Streamlit 界面 + FastAPI 接口 + 报告导出 + SQLite 审计日志 + 多阶段 Docker（855 MB） | ✅ |
 | M6 | 错误分析驱动二轮优化（Recall 98.45% / Precision 86.99% / F1 92.36%）+ 盲标外样本评测（88.9%）+ ruff 门禁 + CI lint | ✅ |
+| M7 | token 用量与费用计量 + API 可选鉴权 / 限流 + split 长合同分块 + plan 规则精简传参 + 基线对照脚本 | ✅ |
 
 **版本记录（要点）**
 
 - `2026-12-21`：M1–M5 开发完成；修复 reflect 出错死循环、DeepSeek 结构化输出代码围栏兜底、解析失败异常处理
 - `2026-12-22`：修复 SQLite 连接泄漏 / 检测器单例状态污染 / 合同类型静默退化 / 风险重复 / 长合同分批 / 递归脱敏；新增 FastAPI、错误分析、Docker 多阶段瘦身；二轮规则与提示词优化；新增盲标外样本评测与 10 份盲标数据
 - `2026-12-22`：README 与文档整理，统一版权署名
+- `2026-12-25`：README 详细版改版（16 节）
+- `2026-12-26`：新增 token / 费用计量（结果、审计、CLI、UI、API 全链路）、API 可选 API Key 鉴权与限流、split 长合同分块、plan 规则精简视图、基线对照脚本 `evaluation/baseline.py`；测试 30 → 42 个
 
 ## License
 

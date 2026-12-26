@@ -52,3 +52,30 @@ def test_api_rejects_bad_input(tmp_path, monkeypatch):
     r2 = client.post("/review", files={"file": ("empty.txt", io.BytesIO(b""), "text/plain")})
     assert r2.status_code == 400
     assert client.get("/reviews/not-exist").status_code == 404
+
+
+def test_api_auth_and_rate_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "audit_db_path", str(tmp_path / "audit.db"))
+    audit._initialized_dbs.discard(str((tmp_path / "audit.db").resolve()))
+    monkeypatch.setattr(settings, "api_key", "secret-key")
+    monkeypatch.setattr(settings, "rate_limit_per_minute", 2)
+    monkeypatch.setattr(api, "run_contract", _fake_run_contract)
+    monkeypatch.setattr(api, "UPLOAD_DIR", tmp_path / "uploads")
+    api._rate_hits.clear()
+
+    def _files():
+        return {"file": ("合同.txt", io.BytesIO("劳动合同正文".encode()), "text/plain")}
+
+    client = TestClient(api.app)
+    try:
+        assert client.get("/healthz").status_code == 200  # 健康检查不鉴权
+
+        assert client.post("/review", files=_files()).status_code == 401  # 缺少 X-API-Key
+        headers = {"X-API-Key": "secret-key"}
+        assert client.post("/review", files=_files(), headers=headers).status_code == 200
+        assert client.post("/review", files=_files(), headers=headers).status_code == 200
+        r3 = client.post("/review", files=_files(), headers=headers)
+        assert r3.status_code == 429  # 超过每分钟 2 次
+        assert "Retry-After" in r3.headers
+    finally:
+        api._rate_hits.clear()

@@ -46,6 +46,15 @@ def load_rules() -> list:
         return json.load(f)
 
 
+# 规划阶段只需要「选哪些规则」——去掉 legal_basis / suggestion / applicable_types 等大字段，减少重复传参 token
+_DIGEST_FIELDS = ("rule_id", "rule_name", "risk_type", "match_hint")
+
+
+def rule_digest(rules: list) -> list[dict]:
+    """规则精简视图（供 plan 节点使用）"""
+    return [{k: r.get(k, "") for k in _DIGEST_FIELDS} for r in rules]
+
+
 def filter_applicable_rules(rules: list, contract_type: str) -> list:
     """按合同类型过滤适用规则：applicable_types 含 '全部' 或命中该类型。
 

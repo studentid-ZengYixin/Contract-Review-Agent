@@ -28,6 +28,11 @@ def main():
         sys.exit(1)
     print(result["report"])
     print(f"\n---\ntrace_id: {result['trace_id']} | 耗时: {result['elapsed_ms']} ms")
+    usage = result.get("usage") or {}
+    if usage:
+        print(f"LLM 调用: {usage.get('calls', 0)} 次 | tokens: 输入 {usage.get('prompt_tokens', 0)}"
+              f"（缓存命中 {usage.get('cached_tokens', 0)}）/ 输出 {usage.get('completion_tokens', 0)}"
+              f" | 估算费用: ¥{usage.get('estimated_cost', 0):.4f}")
     if out_path:
         out = Path(out_path)
         out.parent.mkdir(parents=True, exist_ok=True)

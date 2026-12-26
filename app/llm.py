@@ -5,6 +5,7 @@ from langchain_core.runnables import RunnableLambda
 from langchain_openai import ChatOpenAI
 
 from app.config import settings
+from app.services.usage import record_usage
 
 
 def get_llm() -> ChatOpenAI:
@@ -52,6 +53,7 @@ def structured_chain(prompt, schema, llm=None):
 
     def _invoke(inputs: dict):
         out = base.invoke(inputs)
+        record_usage(out.get("raw"))
         if out.get("parsed") is not None:
             return out["parsed"]
         return parse_structured_text(schema, _raw_content(out.get("raw")))
