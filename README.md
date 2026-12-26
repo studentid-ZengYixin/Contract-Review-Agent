@@ -389,7 +389,8 @@ uv run streamlit run app/ui.py        # 或双击 start.bat → http://localhost
 
 - **「审查合同」页**：上传 txt / md / pdf / docx 或选内置样本 → 一键审查 → 查看合同类型、条款数、风险统计、反思次数、耗时、审查计划、风险清单（高→低）、抽取要素、报告（可导出 Markdown）、本次审计 trace；
 - **「审计日志 / 历史」页**：选任意一次历史审查，看节点耗时、工具调用、检测器决策和最终报告；
-- 上传文件存到 `uploads/`（已 gitignore），审计库存到 `data/audit.db`（已 gitignore）。
+- 上传文件存到 `uploads/`（已 gitignore），审计库存到 `data/audit.db`（已 gitignore）；
+- **在 VS Code / PyCharm 里点运行按钮也行**：选中 `app/ui.py` 点右上角 ▶（或 F5 选「ContractGuard: 启动网页（Streamlit 8501）」），脚本检测到不在 Streamlit 运行时里会自动改用 `streamlit run` 启动并打开浏览器（用的是 `.vscode/launch.json` 配置；记得选项目 `.venv` 解释器）。
 
 ### 7.6 HTTP API（FastAPI）
 
@@ -588,6 +589,9 @@ ContractGuard/
 
 **Q7：`python run.py` 为什么点了没反应？**
 `run.py` 是命令行工具，需要带合同路径参数：`uv run python run.py samples/劳动合同样本.txt`。不带参数只会打印用法。要打开网页请双击 `start.bat`（本机）或 `docker-start.bat`（Docker），然后访问 http://localhost:8501。
+
+**Q8：在 VS Code 里点运行 `app/ui.py` 没反应？**
+页面是 Streamlit 应用，必须用 `streamlit run app/ui.py` 启动而不是 `python app/ui.py`——直接运行时 Streamlit 什么都不做就退出。现在 `app/ui.py` 已内置自启动：直接点运行（▶）会自动改用 `streamlit run` 起服务并打开浏览器；也可按 F5 选「ContractGuard: 启动网页（Streamlit 8501）」。若提示没有 streamlit，请在 VS Code 右下角把 Python 解释器切到项目 `.venv`。
 
 ---
 

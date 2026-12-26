@@ -20,4 +20,7 @@ outputs/
 # 系统
 .DS_Store
 Thumbs.db
-.vscode/
+
+# VS Code：只保留共享的 launch.json（F5 启动配置），其余本地设置不入库
+.vscode/*
+!.vscode/launch.json

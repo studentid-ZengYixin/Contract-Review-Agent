@@ -17,6 +17,69 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+
+def _bootstrap_streamlit_if_needed() -> None:
+    """在 IDE（VS Code / PyCharm 等）里直接点“运行” app/ui.py 时，自动改用 streamlit run 启动网页。
+
+    正常情况下由 `streamlit run app/ui.py` 启动，此时 runtime.exists() 为 True，直接返回；
+    若检测到服务已在 8501 运行，则只打开浏览器。
+    """
+    if __name__ != "__main__":
+        return
+    try:
+        from streamlit import runtime
+    except ImportError:
+        print("[ContractGuard] 当前 Python 环境没有安装 streamlit，请先在项目目录执行 uv sync（或选用项目 .venv 解释器）。")
+        raise SystemExit(1) from None
+    if runtime.exists():
+        return
+
+    import socket
+    import subprocess
+    import time
+    import webbrowser
+
+    port = 8501
+    with socket.socket() as sock:
+        sock.settimeout(0.3)
+        already_running = sock.connect_ex(("127.0.0.1", port)) == 0
+    if already_running:
+        print(f"[ContractGuard] 网页服务已在 http://localhost:{port} 运行，直接打开浏览器。")
+        webbrowser.open(f"http://localhost:{port}")
+        raise SystemExit(0)
+
+    cmd = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(Path(__file__).resolve()),
+        "--server.port",
+        str(port),
+        "--server.address",
+        "127.0.0.1",
+        "--server.headless",
+        "true",
+        "--browser.gatherUsageStats",
+        "false",
+    ]
+    print(f"[ContractGuard] 检测到直接运行 app/ui.py，正在通过 streamlit run 启动网页：http://localhost:{port}")
+    proc = subprocess.Popen(cmd, cwd=str(ROOT))
+    for _ in range(120):
+        time.sleep(0.5)
+        if proc.poll() is not None:
+            break
+        with socket.socket() as sock:
+            sock.settimeout(0.3)
+            if sock.connect_ex(("127.0.0.1", port)) == 0:
+                print(f"[ContractGuard] 已启动：http://localhost:{port}（在终端按 Ctrl+C 停止）")
+                webbrowser.open(f"http://localhost:{port}")
+                break
+    raise SystemExit(proc.wait())
+
+
+_bootstrap_streamlit_if_needed()
+
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 

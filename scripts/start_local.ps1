@@ -33,9 +33,22 @@ function Test-HttpOk([string]$url) {
     }
 }
 
+function Open-Browser([string]$url) {
+    try {
+        Start-Process $url
+    } catch {
+        try {
+            Start-Process "cmd.exe" -ArgumentList @("/c", "start", "", $url) -WindowStyle Hidden
+        } catch {
+            Write-Host "[ContractGuard] 自动打开浏览器失败，请手动访问：$url" -ForegroundColor Yellow
+        }
+    }
+}
+
 if ((Get-ListeningPids 8501).Count -gt 0) {
     Write-Host "[ContractGuard] 网页服务已在运行（端口 8501），直接打开浏览器。" -ForegroundColor Yellow
-    if (-not $NoBrowser) { Start-Process "http://localhost:8501" }
+    if (-not $NoBrowser) { Open-Browser "http://localhost:8501" }
+    Write-Host "[ContractGuard] 地址：http://localhost:8501（本窗口可直接关闭，服务继续在后台运行）" -ForegroundColor Green
     exit 0
 }
 
@@ -73,7 +86,7 @@ if (-not $ready) {
     exit 1
 }
 
-if (-not $NoBrowser) { Start-Process "http://localhost:8501" }
-Write-Host "[ContractGuard] 已启动：http://localhost:8501" -ForegroundColor Green
+if (-not $NoBrowser) { Open-Browser "http://localhost:8501" }
+Write-Host "[ContractGuard] 已启动：http://localhost:8501（本窗口可直接关闭，服务继续在后台运行）" -ForegroundColor Green
 Write-Host "[ContractGuard] 关闭服务请双击 stop.bat" -ForegroundColor Green
 exit 0

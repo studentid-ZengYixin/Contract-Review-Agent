@@ -4,5 +4,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\start_local.ps1" %*
 if errorlevel 1 (
   pause
 ) else (
-  timeout /t 3 /nobreak >nul
+  echo.
+  echo [ContractGuard] The web service is running in background. Press any key to close this window.
+  pause >nul
 )

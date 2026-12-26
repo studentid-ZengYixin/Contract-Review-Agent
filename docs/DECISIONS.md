@@ -225,3 +225,11 @@
 - `docker-compose.yml` 两个服务 `restart: unless-stopped` → `restart: "no"`：ContractGuard 容器不再随 Docker 引擎启动自动拉起，只有 `docker-start.bat` / `docker compose up -d` 才启动（`docker-stop.bat` 仍 `docker compose down` 清理）
 - 本机其他项目容器（`law-mysql` / `law-frontend` / `law-backend`）原为 `unless-stopped`，随 Docker 启动自动运行；已 `docker update --restart=no` 并停止（其 compose 文件若仍写 `unless-stopped`，下次重建会恢复，需自行改）
 - 删除 Windows 登录自启项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Docker Desktop`（Docker Desktop 设置里 `AutoStart` 本就为 false，但注册表 Run 项仍在）；随后 `docker-stop.ps1 -QuitDesktop` 退出 Docker Desktop 并 `wsl --shutdown` 关闭 docker-desktop 发行版，确认引擎已停
+## 2026-12-26 VS Code 里点“运行” app/ui.py 不生效的修复
+
+- 原因：`app/ui.py` 是 Streamlit 页面，VS Code 的“运行 Python 文件”执行的是 `python app/ui.py`，Streamlit 命令在没有 runtime 时全部空转、进程直接退出，看起来“没反应”；另外 Streamlit 首次运行会交互式询问邮箱（`--server.headless true` 才跳过），非交互终端会卡住
+- 修复：`app/ui.py` 顶部新增 `_bootstrap_streamlit_if_needed()` —— 直接运行该文件（`__name__ == "__main__"` 且 `streamlit.runtime.exists()` 为 False）时自动用当前解释器 `python -m streamlit run app/ui.py --server.port 8501 --server.address 127.0.0.1 --server.headless true` 重新启动，轮询端口就绪后自动打开浏览器；8501 已在运行则只开浏览器；`streamlit run` 正常启动时（runtime 存在）直接跳过
+- 新增 `.vscode/launch.json`（F5 启动配置：启动网页 / 审一份合同）并纳入版本管理（`.gitignore` 改为忽略 `.vscode/*` 但放行 `launch.json`）；本地 `.vscode/settings.json` 补 `python.defaultInterpreterPath` 指向 `.venv`
+- 4 个 `.bat` 改为 CRLF 行尾；`start.bat` / `docker-start.bat` 成功后不再 3 秒自动关窗口，改为提示“服务在后台运行，按任意键关闭本窗口”，避免一闪而过误以为没反应
+- `scripts/start_local.ps1`：打开浏览器加 `cmd /c start` 兜底，提示窗口可直接关闭
+- 验证：`python app/ui.py` 直接启动后约 1 秒 8501 `/_stcore/health` 返回 200 ok，`stop.bat` 后端口释放；`ruff` 全过、42 个 pytest 通过
