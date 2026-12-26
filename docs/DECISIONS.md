@@ -233,3 +233,5 @@
 - 4 个 `.bat` 改为 CRLF 行尾；`start.bat` / `docker-start.bat` 成功后不再 3 秒自动关窗口，改为提示“服务在后台运行，按任意键关闭本窗口”，避免一闪而过误以为没反应
 - `scripts/start_local.ps1`：打开浏览器加 `cmd /c start` 兜底，提示窗口可直接关闭
 - 验证：`python app/ui.py` 直接启动后约 1 秒 8501 `/_stcore/health` 返回 200 ok，`stop.bat` 后端口释放；`ruff` 全过、42 个 pytest 通过
+
+- 补充：VS Code 对 .bat 没有运行按钮（在资源管理器点它只会当文本打开），新增 `.vscode/tasks.json` 四个任务（启动网页 / 关闭网页 / Docker 启动 / Docker 关闭），可通过终端 →「运行任务…」执行；README FAQ 补 Q9

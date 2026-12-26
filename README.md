@@ -593,6 +593,9 @@ ContractGuard/
 **Q8：在 VS Code 里点运行 `app/ui.py` 没反应？**
 页面是 Streamlit 应用，必须用 `streamlit run app/ui.py` 启动而不是 `python app/ui.py`——直接运行时 Streamlit 什么都不做就退出。现在 `app/ui.py` 已内置自启动：直接点运行（▶）会自动改用 `streamlit run` 起服务并打开浏览器；也可按 F5 选「ContractGuard: 启动网页（Streamlit 8501）」。若提示没有 streamlit，请在 VS Code 右下角把 Python 解释器切到项目 `.venv`。
 
+**Q9：`start.bat` 在 VS Code 里怎么运行？**
+VS Code 没有给 `.bat` 文件提供“运行”按钮（点它只会把文件当文本打开）。三种方式任选：① 直接双击资源管理器里的 `start.bat`（或 `docker-start.bat`）；② 在 VS Code 终端里输入 `.\start.bat`；③ VS Code 终端菜单 →「运行任务…」→ 选「ContractGuard: 启动网页」（`.vscode/tasks.json` 已配好启动/关闭、Docker 启动/关闭四个任务）。只想看网页的话，点 `app/ui.py` 的 ▶ 或按 F5 也一样。
+
 ---
 
 ## 14. 文档与里程碑

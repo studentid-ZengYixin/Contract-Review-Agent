@@ -21,6 +21,7 @@ outputs/
 .DS_Store
 Thumbs.db
 
-# VS Code：只保留共享的 launch.json（F5 启动配置），其余本地设置不入库
+# VS Code：只保留共享的 launch.json / tasks.json（F5 启动配置与一键任务），其余本地设置不入库
 .vscode/*
 !.vscode/launch.json
+!.vscode/tasks.json
