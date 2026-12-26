@@ -537,6 +537,21 @@ docker compose down                # 停止并移除容器（数据卷保留）
   - `api`（容器名 `contractguard-api`）：uvicorn 启动 `app.api:app`，端口 8000，healthcheck 指向 `/healthz`
   - 挂载 `./data:/app/data`（审计库）与 `./uploads:/app/uploads`；`env_file` `.env` 为可选（`required: false`）
 
+### 9.7 一键脚本（Windows 双击）
+
+项目根目录提供 4 个 `.bat`，双击即可启动 / 关闭，不用记命令（实际逻辑在 `scripts/*.ps1`，UTF-8 带 BOM，兼容 Windows PowerShell 5.1 与 PowerShell 7）：
+
+| 脚本 | 作用 | 可传参数 |
+|---|---|---|
+| `start.bat` | 本机启动 Streamlit 网页（http://localhost:8501），后台运行，健康检查通过后自动打开浏览器 | `-NoBrowser` |
+| `stop.bat` | 本机关闭网页服务（只结束监听 8501/8000 且命令行匹配 `app/ui.py` / `app/api.py` 的进程，不误杀其他程序） | — |
+| `docker-start.bat` | Docker 一键启动：Docker 引擎未运行时先拉起 Docker Desktop（最多等 120 秒），再启动 `contractguard`（8501）+ `contractguard-api`（8000），两个健康检查通过后打开浏览器 | `-NoBrowser`、`-Build` |
+| `docker-stop.bat` | Docker 一键关闭：`docker compose down`（保留 `./data`、`./uploads`）；加 `-QuitDesktop` 时同时退出 Docker Desktop 释放内存 | `-QuitDesktop` |
+
+- `docker-start.bat` 默认**不重建镜像**：检测到本地已有 `contractguard:latest` 时用 `docker compose up -d --no-build` 直接起容器（秒级）；只有镜像不存在、或显式传 `-Build` 时才执行 `docker compose up -d --build`（会重新拉取基础镜像，网络慢时可能耗时数分钟）
+- 参数直接跟在脚本名后，例如 `start.bat -NoBrowser`、`docker-start.bat -Build`（改代码后重建镜像）、`docker-stop.bat -QuitDesktop`（关闭容器后连同 Docker Desktop 一起退出）
+- 一键关闭只影响 ContractGuard 自己的容器（`docker compose down` 作用于本项目），不会动本机其他项目的容器
+
 ---
 
 ## 10. 配置项
@@ -663,6 +678,9 @@ ContractGuard/
 ├── run.py                     # CLI 入口
 ├── Dockerfile                 # 多阶段构建（约 855 MB）
 ├── docker-compose.yml         # web（8501）+ api（8000）
+├── start.bat / stop.bat       # 本机一键启动 / 关闭（双击）
+├── docker-start.bat / docker-stop.bat  # Docker 一键启动 / 关闭（双击）
+├── scripts/                   # 一键脚本实现（start_local / stop_local / start_docker / stop_docker）
 ├── .github/workflows/ci.yml   # GitHub Actions CI（ruff + pytest）
 ├── .env.example               # 环境变量模板
 ├── pyproject.toml / uv.lock   # 依赖与版本锁

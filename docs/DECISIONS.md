@@ -210,3 +210,13 @@
   - **如实结论**：在「规则库同源标注 + 条款级类型匹配」口径下，多步流水线没有跑赢单次直出；与 12-21 消融结论一致。流水线价值重新定位为流程结构化、运行时护栏、全链路审计、长合同分块与反思降级，而非指标优势。README §1 表、§8.5、§14 局限、§15 Q6 已如实回填
 - **单份成本实测**（`uv run python run.py samples/劳动合同样本.txt`）：5 次 LLM 调用，输入 4,690 tokens（缓存命中 3,200）/ 输出 1,580 tokens，估算费用 **¥0.0157**，耗时 **9.2 s**（trace_id `bc6195f243a94cb7`）
 - 待办：分析流水线为何未胜基线（plan 真正筛规则 / reflect 定向修补 / 跨条款一致性与长合同评测）；review 规则传参裁剪；如需在新版下重跑主评测（30 份，粗估 ¥2–3）另行确认
+
+## 2026-12-26 一键启动 / 关闭脚本（Windows）
+
+- 新增根目录 4 个双击脚本：`start.bat` / `stop.bat`（本机 Streamlit 8501）、`docker-start.bat` / `docker-stop.bat`（Docker 网页 8501 + API 8000），逻辑在同目录 `scripts/*.ps1`（UTF-8 带 BOM，兼容 Windows PowerShell 5.1 与 PowerShell 7），bat 透传全部参数（`%*`）
+- `start_local.ps1`：8501 已有本机服务则直接打开浏览器；否则优先用 `.venv\Scripts\python.exe`、缺失时回退 `uv run` 后台启动 Streamlit，轮询 `/_stcore/health` 最多 60 s；支持 `-NoBrowser`
+- `stop_local.ps1`：只结束监听 8501 / 8000 且命令行匹配 `app/ui.py` / `app/api.py` 的进程（`taskkill /T /F`），不误杀其他程序
+- `start_docker.ps1`：Docker 引擎未运行先拉起 Docker Desktop（最多等 120 s）；本地已有 `contractguard:latest` 时执行 `docker compose up -d --no-build` 直接起容器；镜像不存在或显式传 `-Build` 才 `docker compose up -d --build`（实测 `--build` 在慢网下拉 `ghcr.io/astral-sh/uv:0.13` 层会卡数分钟，故默认不重建）；随后轮询 8501 `/_stcore/health` 与 8000 `/healthz` 各最多 120 s
+- `stop_docker.ps1`：`docker compose down`（保留 `./data`、`./uploads`）；`-QuitDesktop` 同时退出 Docker Desktop；只作用于本项目 compose，不动本机其他容器
+- 验证：本机 start / stop 在 PowerShell 7 与 Windows PowerShell 5.1 两条路径均通过（健康检查 200 ok → 停止后 8501 释放）；Docker 路径实测 `start_docker.ps1 -NoBrowser` 起容器后 8501 返回 `ok`、8000 `/healthz` 返回 `{"status":"ok"}`，`stop_docker.ps1` 后两个容器与网络均被移除
+- README 补 §9.7 一键脚本与目录树；`.vscode/` 加入 `.gitignore`
