@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from app.agent.state import ContractState
 from app.llm import invoke_with_retry
 from app.services.detector import guard
-from app.services.rules import filter_applicable_rules
+from app.services.rules import filter_applicable_rules, review_rule_view
 
 # 单次 review 调用的条款文本上限（字符数）；超出则分批
 CLAUSE_BATCH_CHARS = 12000
@@ -147,6 +147,17 @@ def dedupe_risks(risks: list[dict]) -> list[dict]:
     return [best[k] for k in order]
 
 
+def fill_from_rule(item: dict, active_rules: list[dict]) -> dict:
+    """模型漏填 legal_basis / suggestion 时用命中规则的默认字段补齐（review 提示词不再携带 suggestion）"""
+    rule = next((r for r in active_rules if r.get("risk_type") == item.get("risk_type")), None)
+    if rule:
+        if not str(item.get("legal_basis") or "").strip():
+            item["legal_basis"] = rule.get("legal_basis", "")
+        if not str(item.get("suggestion") or "").strip():
+            item["suggestion"] = rule.get("suggestion", "")
+    return item
+
+
 def review_node(state: ContractState, chain, rules: list) -> dict:
     if state.get("error"):
         return {}
@@ -160,7 +171,8 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
     else:
         active_rules = filter_applicable_rules(rules, state.get("contract_type", "其他"))
 
-    rules_text = json.dumps(active_rules, ensure_ascii=False, indent=2)
+    # 传精简规则视图：去掉 suggestion / applicable_types，省 token；legal_basis 保留供模型引用
+    rules_text = json.dumps(review_rule_view(active_rules), ensure_ascii=False, indent=2)
     allowed_types = list(dict.fromkeys(r.get("risk_type", "") for r in active_rules if r.get("risk_type")))
     risk_types_text = "、".join(allowed_types) if allowed_types else "（未限定，请引用命中规则的 risk_type）"
     clauses = state.get("clauses") or []
@@ -183,6 +195,7 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
         for item in result.risks:
             d = item.model_dump()
             d["risk_type"] = coerce_risk_type(d.get("risk_type", ""), allowed_types)
+            d = fill_from_rule(d, active_rules)
             risks.append(d)
 
     return {"risks": dedupe_risks(risks)}

@@ -1,10 +1,11 @@
 """合同类型归一化 + 规则过滤 + review 去重/分批 单元测试（pytest，不依赖 LLM）"""
-from app.agent.nodes.review import batch_clause_texts, coerce_risk_type, dedupe_risks
+from app.agent.nodes.review import batch_clause_texts, coerce_risk_type, dedupe_risks, fill_from_rule
 from app.services.rules import (
     CONTRACT_TYPES,
     filter_applicable_rules,
     load_rules,
     normalize_contract_type,
+    review_rule_view,
     rule_digest,
 )
 
@@ -69,3 +70,28 @@ def test_rule_digest_drops_heavy_fields():
     # 精简后应显著短于完整规则 JSON（legal_basis / suggestion 占大头）
     import json
     assert len(json.dumps(digest, ensure_ascii=False)) < len(json.dumps(rules, ensure_ascii=False)) * 0.6
+
+
+def test_review_rule_view_keeps_legal_basis_drops_suggestion():
+    import json
+    rules = load_rules()
+    view = review_rule_view(rules)
+    assert len(view) == len(rules)
+    assert set(view[0].keys()) == {"rule_id", "rule_name", "risk_type", "level", "match_hint", "legal_basis"}
+    assert len(json.dumps(view, ensure_ascii=False)) < len(json.dumps(rules, ensure_ascii=False)) * 0.8
+
+
+def test_fill_from_rule_backfills_only_empty_fields():
+    rules = load_rules()
+    r001 = next(r for r in rules if r["rule_id"] == "R001")
+    item = {"risk_type": "违约金", "legal_basis": "", "suggestion": "  "}
+    out = fill_from_rule(item, rules)
+    assert out["legal_basis"] == r001["legal_basis"]
+    assert out["suggestion"] == r001["suggestion"]
+    # 模型已填写时不覆盖
+    item2 = {"risk_type": "违约金", "legal_basis": "模型写的依据", "suggestion": "模型写的建议"}
+    out2 = fill_from_rule(item2, rules)
+    assert out2["legal_basis"] == "模型写的依据" and out2["suggestion"] == "模型写的建议"
+    # 规则库无对应类型时原样返回
+    item3 = {"risk_type": "自定义类型", "legal_basis": "", "suggestion": ""}
+    assert fill_from_rule(item3, rules)["legal_basis"] == ""

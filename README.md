@@ -197,7 +197,7 @@ flowchart TD
 
 </details>
 
-**规则怎么被选用**（`app/services/rules.py`）：`filter_applicable_rules()` 把合同类型归一化后，筛出 `applicable_types` 含"全部"或命中该类型的规则；传给 `plan` 时会先精简成只有 `rule_id / rule_name / risk_type / match_hint` 四个字段，省 token。
+**规则怎么被选用**（`app/services/rules.py`）：`filter_applicable_rules()` 把合同类型归一化后，筛出 `applicable_types` 含"全部"或命中该类型的规则；传给 `plan` 时会先精简成只有 `rule_id / rule_name / risk_type / match_hint` 四个字段；传给 `review` 时用 `review_rule_view()` 去掉 `suggestion` 与 `applicable_types`（保留 `rule_id / rule_name / risk_type / level / match_hint / legal_basis`，规则块字符约省 30%），模型只输出理由和改法，漏填 `legal_basis / suggestion` 时由 `fill_from_rule()` 按命中的规则回填，保证报告字段完整。
 
 ### 4.2 运行时检测器（`app/services/detector.py`）
 
@@ -277,11 +277,11 @@ flowchart TD
 |---|---|---|
 | 风险点识别（30 份标注评测集，7 类 / 129 个标准风险点） | **Recall 98.45% · Precision 86.99% · F1 92.36%** | 错误分析驱动二轮优化后复测；初测 88.37 / 81.43 / 84.76。标注类型取自规则库，存在过拟合风险。出处：`evaluation/results/error_analysis_2026-12-22.md` |
 | 基线对照（同 30 份、同规则库、同口径：单次直出 1 次调用 vs 完整 Agent 5 次调用） | 基线 **99.22 / 87.07 / 92.75**；Agent 98.45 / 86.99 / 92.36（**ΔF1 −0.39pp**） | 多步流水线在该评测集上**没有跑赢**单次直出，如实披露。出处：`evaluation/results/baseline_compare_2026-12-26.md` |
-| 盲标外样本（10 份独立新合同 / 27 个标注点，只判"风险落在哪一条"） | **条款级定位召回 88.9%（24/27）** | 自由文本标注，不比对风险类型；AI 初标未经人工复核。出处：`evaluation/results/blind_eval_2026-12-22.md` |
+| 盲标外样本（10 份独立新合同 / 27 个标注点，只判"风险落在哪一条"） | **条款级定位召回 88.9%（24/27）** | 自由文本标注，不比对风险类型；AI 初标，2026-12-28 助手逐条复核（AI 复核、非律师），27 点全部成立。出处：`evaluation/results/blind_eval_2026-12-22.md`、`evaluation/results/blind_review_2026-12-28.md` |
 | 检测器拦截策略实验（21 条攻击样本 + 32 条正常调用，**回放**） | 拦截率 **100%** · 误报率 **0%** · 单次拦截 **< 0.1 ms** | 验证拦截策略本身，不是真实模型被诱导的实测。出处：`evaluation/results/attack_exp_2026-12-21.txt` |
 | 消融实验（关掉 plan / reflect，30 份，初版规则下） | full 88.37 / 82.61 / 85.39；no_plan 90.70 / 84.17 / 87.31；no_reflect 89.15 / 82.14 / 85.50 | 说明当前 plan / reflect 没有指标增益。出处：`evaluation/results/ablation_2026-12-21.txt` |
 | 单份成本与耗时（完整流程，本机实测） | **9.2 秒 · 5 次模型调用 · 输入 4690 tokens（缓存命中 3200）/ 输出 1580 · 约 ¥0.016** | `samples/劳动合同样本.txt`；单次直出基线约 ¥0.0075 / 份（30 份合计 ¥0.2250） |
-| 工程质量 | 42 个 pytest 用例 · ruff 全过 · GitHub Actions CI · Docker 镜像约 855 MB | `uv run pytest -q` / `uv run ruff check .` |
+| 工程质量 | 49 个 pytest 用例（含 5 个零费用 Fake-LLM 全链路端到端用例） · ruff 全过 · GitHub Actions CI · Docker 镜像约 855 MB | `uv run pytest -q` / `uv run ruff check .` |
 
 ### 6.2 用大白话说这几个指标
 
@@ -316,7 +316,7 @@ flowchart TD
 
 ### 6.3 其他实验怎么读
 
-- **盲标外样本**（10 份没参与调优的新合同）：只问"风险有没有落在对的条款上"，召回 88.9%（24/27），漏的 3 条是装修归属、著作权归属、畸高违约金。标注由 AI 初标未经律师复核，样本也小，只作趋势参考。
+- **盲标外样本**（10 份没参与调优的新合同）：只问"风险有没有落在对的条款上"，召回 88.9%（24/27），漏的 3 条是装修归属、著作权归属、畸高违约金。2026-12-28 助手逐条复核：27 个标注点全部成立（修正 2 处表述、细化 1 处），但复核者不是执业律师、样本也小，只作趋势参考。模型报出的 16 条"额外发现"逐条核对后 13 条成立，其中 10 条是规则库通用规则 R002（争议管辖）——gold 只标了每份合同 2–3 个主要风险，没把通用规则算进去，所以 88.9% 是偏保守的下界，详见 `evaluation/results/blind_review_2026-12-28.md`。
 - **检测器实验**：把"被攻击后模型本应发出的工具调用"直接回放给检测器，21 类攻击 100% 拦、32 条正常调用 0 误拦、延迟 < 0.1 ms。**口径**：不是让真实模型读注入文本后再自由行动。
 - **消融**：去掉 plan 反而 Recall 略高（因为 plan 本就接近全量规则、白多一次调用）；去掉 reflect 指标持平。说明 plan/reflect 现在的价值是"流程兜底"，不是提分。
 - **基线对照**：一次直出 F1 92.75%，完整流程 92.36%，基本持平（差 0.39pp），成本 ¥0.0075 vs ¥0.016。原因是评测集规整且风险点与规则库同源，一次直出就能覆盖。**所以流水线卖点应说"结构化流程、运行时护栏、全链路审计、长合同分块与质量兜底"，而不是"更准"。**
@@ -452,7 +452,7 @@ docker compose down                # 停止并移除（数据保留）
 
 ```bash
 uv run ruff check .          # 代码风格检查
-uv run pytest -q             # 42 个单元测试，不调模型、零费用
+uv run pytest -q             # 49 个测试，不调模型、零费用（含 Fake-LLM 端到端）
 
 # 以下会调 DeepSeek，花少量费用
 uv run python -m evaluation.eval                       # 主评测（--limit 5 只跑前 5 份）
@@ -470,7 +470,8 @@ uv run python -m evaluation.baseline --save            # 基线对照（30 份�
 | `tests/test_reflect.py` | 4 | 出错时优先走 report / 正常路由 / 出错清除 rework / 最大重试降级 |
 | `tests/test_attack_exp.py` | 3 | 对照组全放行 / 攻击样本全拦 / 正常调用零误报 |
 | `tests/test_llm_parse.py` | 3 | 剥离代码围栏 JSON / 纯 JSON / 裸围栏 |
-| `tests/test_rules_normalize.py` | 6 | 类型归一 / 规则过滤 / 风险去重 / 类型收敛 / 条款分批 / 规则精简 |
+| `tests/test_rules_normalize.py` | 8 | 类型归一 / 规则过滤 / 去重 / 类型收敛 / 条款分批 / 规则精简 / review 传参视图 / 规则回填只补空字段 |
+| `tests/test_graph_e2e.py` | 5 | Fake-LLM 端到端（零费用）：8 节点正常链路 / reflect 重做后通过 / 超限降级 / intent 出错短路 / FastAPI `/review`→`/reviews/{trace_id}` 全链路 |
 | `tests/test_api.py` | 3 | 正常流程 / 非法输入拒绝 / 鉴权与限流 429 |
 | `tests/test_usage.py` | 5 | 用量累计与费用公式 / scope 隔离 / 缺 metadata 容错 / 链路记录 |
 | `tests/test_split_chunks.py` | 5 | 短文本单块 / 按行分块 / 超长行硬切 / 块数上限 / split 分批 |
@@ -509,7 +510,7 @@ ContractGuard/
 │   ├── ablation.py            # 消融实验（plan / reflect 开关）
 │   ├── baseline.py            # 基线对照（单次直出 vs 完整流水线）
 │   └── results/               # 评测结果存档（报告 / 预测缓存）
-├── tests/                     # 42 个 pytest 用例（9 个文件）
+├── tests/                     # 49 个 pytest 用例（10 个文件）
 ├── samples/                   # 内置样本：劳动合同样本 txt/docx/pdf、反思重做演示合同
 ├── scripts/                   # 一键脚本实现（start_local / stop_local / start_docker / stop_docker）
 ├── docs/
@@ -547,18 +548,19 @@ ContractGuard/
 
 **已知局限（如实说明）**
 
-1. **主评测集与规则库同源**：30 份合同的风险类型取自规则库，测的是"按规则库定位并正确分类"的能力；已另设 10 份盲标外样本，但标注是 AI 初标、未经律师复核，样本量小；
+1. **主评测集与规则库同源**：30 份合同的风险类型取自规则库，测的是"按规则库定位并正确分类"的能力；已另设 10 份盲标外样本，2026-12-28 经助手逐条复核（27 点全部成立），但复核者非执业律师、样本量小；
 2. **检测器实验是确定性回放**，不是真实模型被提示注入后的端到端攻防；检测器是应用层护栏，可被绕过；
 3. **plan / reflect 目前没有指标增益**（消融结论），价值在流程结构与失败兜底；
 4. **多步流水线未跑赢单次直出**（F1 差 0.39pp，成本约 2 倍）；
-5. **plan 规则筛选保守**（宁全毋漏 + 60% 兜底）；review 仍把完整规则 JSON 传给模型，可再裁剪；
+5. **plan 规则筛选保守**（宁全毋漏 + 60% 兜底）；review 传给模型的规则已用 `review_rule_view()` 裁剪（去掉 `suggestion / applicable_types`，约省 30% 字符，漏填字段由规则回填），但裁剪后的指标收益尚未用真实 LLM 重跑验证；
 6. **长合同治理有限**：split / review 按 12000 字符分批最多 4 批，缺基于 token 预算的细粒度 map-reduce 与跨块条款归并；
 7. **API 为同步接口**：单合同约 9 秒，高并发需改异步队列 + 轮询/SSE；限流是单进程内存计数，只适合内网 / 演示。
 
 **后续方向**
 
-- 盲标标注人工复核（把 88.9% 从 AI 初标升级为人工确认）；
+- 盲标标注由执业律师 / 人工终审（当前 2026-12-28 复核为助手 AI 复核，非律师）；可把通用规则纳入 gold 后用现有预测缓存零成本重算；
 - 低置信度（low）额外发现单列"提示项"，不计入误报；
+- 用真实 LLM 重跑主评测 / 基线，确认 review 传参精简后的指标与成本变化；
 - 同条款多规则命中时的类型优先级约定；
 - 二轮规则 / 提示词下重跑 plan / reflect 消融；
 - 让 plan 真正筛掉无关规则、reflect 定向修补，在跨条款一致性 / 超长合同 / 对抗输入上做差异化评测；
@@ -624,7 +626,8 @@ VS Code 没有给 `.bat` 文件提供“运行”按钮（点它只会把文件�
 - `2026-12-21`：M1–M5 开发完成；修复 reflect 出错死循环、DeepSeek 输出代码围栏兜底、解析失败处理
 - `2026-12-22`：修复 SQLite 连接泄漏 / 检测器状态污染 / 类型静默退化 / 风险重复 / 长合同分批 / 递归脱敏；新增 FastAPI、错误分析、多阶段 Docker 瘦身；二轮规则与提示词优化；新增盲标外样本评测
 - `2026-12-25`：README 详细版改版
-- `2026-12-26`：token/费用计量、API 鉴权与限流、split 长合同分块、plan 规则精简、基线对照脚本；测试 30→42 个；实测基线对照（基线 F1 92.75% vs Agent 92.36%，基线 ¥0.0075/份）与单份成本（9.2 s / ¥0.016）；新增一键启动/关闭脚本，取消容器开机自启
+- 2026-12-26`：token/费用计量、API 鉴权与限流、split 长合同分块、plan 规则精简、基线对照脚本；测试 30→42 个；实测基线对照（基线 F1 92.75% vs Agent 92.36%，基线 ¥0.0075/份）与单份成本（9.2 s / ¥0.016）；新增一键启动/关闭脚本，取消容器开机自启
+- `2026-12-28`：三项零费用优化——review 规则传参裁剪（`review_rule_view` + `fill_from_rule` 回填）、新增 5 个 Fake-LLM 端到端用例（含 API）测试 42→49 个、盲标 27 个标注点逐条复核并新建 `evaluation/results/blind_review_2026-12-28.md`（27 点全成立、额外发现 13/16 成立）；本轮未调用真实 LLM、未重跑主评测 / 基线
 
 ## License
 

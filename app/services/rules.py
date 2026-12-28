@@ -55,6 +55,15 @@ def rule_digest(rules: list) -> list[dict]:
     return [{k: r.get(k, "") for k in _DIGEST_FIELDS} for r in rules]
 
 
+# review 阶段：保留判断与法律依据所需字段，去掉 suggestion（可回填）/ applicable_types（已按类型过滤）
+_REVIEW_FIELDS = ("rule_id", "rule_name", "risk_type", "level", "match_hint", "legal_basis")
+
+
+def review_rule_view(rules: list) -> list[dict]:
+    """规则精简视图（供 review 节点使用）：较完整 JSON 少约 30% 字符"""
+    return [{k: r.get(k, "") for k in _REVIEW_FIELDS} for r in rules]
+
+
 def filter_applicable_rules(rules: list, contract_type: str) -> list:
     """按合同类型过滤适用规则：applicable_types 含 '全部' 或命中该类型。
 

@@ -235,3 +235,9 @@
 - 验证：`python app/ui.py` 直接启动后约 1 秒 8501 `/_stcore/health` 返回 200 ok，`stop.bat` 后端口释放；`ruff` 全过、42 个 pytest 通过
 
 - 补充：VS Code 对 .bat 没有运行按钮（在资源管理器点它只会当文本打开），新增 `.vscode/tasks.json` 四个任务（启动网页 / 关闭网页 / Docker 启动 / Docker 关闭），可通过终端 →「运行任务…」执行；README FAQ 补 Q9
+## 2026-12-28 三项零费用优化（未调用真实 LLM）
+
+- **review 传参精简**：`app/services/rules.py` 新增 `review_rule_view()`，只保留 `rule_id / rule_name / risk_type / level / match_hint / legal_basis`，去掉 `suggestion` 与 `applicable_types`（劳动合同适用规则 JSON 2903→2032 字符约省 30%，全部规则 7983→5581）；`app/agent/nodes/review.py` 新增 `fill_from_rule()`，模型漏填 `legal_basis / suggestion` 时按命中 `risk_type` 从规则库回填，报告字段不缺损
+- **Fake-LLM 端到端测试**：新增 `tests/test_graph_e2e.py`（5 用例：8 节点正常链路 + 规则传参断言 + 回填断言 + 审计 trace、reflect 重做后通过、超限降级、intent 出错短路、FastAPI `/review`→`/reviews/{trace_id}`）；`tests/test_rules_normalize.py` 增 2 用例；全套 42→49 passed，`ruff` 全过；不联网、零费用
+- **盲标标注复核**：27 个 gold 标注点逐条对照原文复核全部成立；修正 2 处表述（BL001 一年期劳动合同试用期法定上限为二个月，原写一个月；BL009 年利率 20% 为已超过而非接近司法保护上限）、细化 1 处（BL002 保密期限范围为永久+全部技术经营信息）；gold 条款号与数量未改。模型额外发现 16 条逐条核对：13 条成立（其中 10 条为通用规则 R002 争议管辖，gold 未覆盖通用规则属标注口径限制）、1 条部分成立、2 条偏严/争议；新建 `evaluation/results/blind_review_2026-12-28.md`，`evaluation/blind_data.py` 与 `evaluation/blind_eval.py` 免责声明同步更新；用 `blind_eval --cache ... --save` 零成本复算仍为 24/27 = 88.9%，88.9% 属保守下界
+- **边界**：本轮未做任何真实 LLM 调用，未重跑主评测 / 基线 / 消融；review 精简后指标是否变化待下次付费评测确认（需先给费用估算）
