@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v2.0（Agent 化升级版） |
+| 文档版本 | v2.1（2026-12-28 补充 v2 tool-calling 引擎） |
 | 编写日期 | 2026-12-21 |
 | 状态 | 已定稿 |
 | 代码目录 | `F:\WorkPlace\ContractGuard` |
@@ -18,6 +18,8 @@
 
 面向法律场景的**多步 Agent**：用户上传一份合同，Agent 自主规划审查维度、解析文档、逐条审查、在质量不足时反思重做，最终输出带风险等级与修改建议的审查报告。全程每次工具调用受**运行时检测器**约束，效果由**量化评测集**验证。
 
+v2（2026-12-28）新增默认引擎 **agent**：8 个工具带 JSON Schema 交给模型，主循环由模型 `tool_calls` 驱动，模型自己决定调哪个工具、调几次、何时结束；旧 8 节点流水线保留为 `workflow` 引擎与降级回退（`engine=agent_fallback`）。
+
 ### 1.2 核心价值（为什么它不是一个"小工具"）
 
 项目的价值不在功能数量，而在 **Agent 深度**，四根支柱：
@@ -26,6 +28,7 @@
 2. **会反思（reflect）**：审查后检查切分/抽取质量，不足则回灌重做（循环，最多 2 次）
 3. **有护栏（detector）**：每次工具调用过运行时检测器，拦截越权调用与提示注入
 4. **能量化（eval）**：30 份标注评测集，Recall / Precision / F1 可验证
+5. **会自主调用工具（v2）**：8 个工具带 JSON Schema 交给模型，主循环由 `tool_calls` 驱动，模型自选工具与次数；四道硬预算（步数 16 / 工具调用 20 / 超时 90s / 费用 ¥0.5），超限自动降级回 workflow
 
 ### 1.3 与已有项目的关系（为什么单独做，不合并）
 
@@ -74,6 +77,7 @@
 - 30 份标注合同评测集 + 量化评测脚本
 - Streamlit 演示界面
 - Docker 部署
+- **v2 Agent 引擎**（2026-12-28 完成）：8 工具 tool-calling 主循环 + 护栏/四道硬预算/降级回 workflow + 30 份同批对比评测；判定线通过后默认引擎切 agent
 
 ### 3.2 明确不做
 
@@ -172,6 +176,23 @@ flowchart TD
 | review | 规则匹配标风险 | 命中即出风险点 |
 | reflect | 质量判断，决定回灌 | 超 2 次降级出报告 |
 | report | 生成报告 | 保证结构稳定 |
+
+### 5.2 v2 Agent 引擎架构
+
+```mermaid
+flowchart TD
+    U[上传合同] --> L[主循环: 模型 bind_tools]
+    L -->|tool_calls| G{检测器 guard}
+    G -->|allow| T[执行工具: read / classify / list_rules / split / extract / review / check_quality / save_report]
+    T -->|摘要 ToolMessage| L
+    G -->|block 拦截回灌| L
+    L -->|save_report| R[报告]
+    L -->|超步数 / 超时 / 超费 / 连续被拦| F[降级 workflow 引擎]
+```
+
+- 工具内部自动补依赖（缺条款时先 read→classify→split）；大对象（合同全文 / 条款 / 风险列表）只留 state，不进对话
+- 每步写审计 `agent_step_n`；`final` 记录 `engine / steps / tool_calls`
+- 判定线（提前写死）：F1 不降超过 2pp、平均步数 ≤ 12、单份 ≤ ¥0.06 → 默认切 agent（2026-12-28 通过）
 
 ---
 
@@ -292,6 +313,7 @@ intercept(tool_name: str, args: dict, context: dict) -> Decision{allow, reason, 
 | M3 | 规则库充实 + 30 份评测集 + Recall/Precision/F1 | ✅ 完成（30/30 全量跑通：Recall 88.37% / Precision 81.43% / F1 84.76%） |
 | M4 | 检测器接入 + 攻击注入实验 | ✅ 完成（检测器接入 + 单元测试；攻击注入对比实验 21 样本拦截率 100%、误报率 0%、单次拦截 <0.1ms） |
 | M5 | Streamlit + 报告导出 + 部署 + 演示 | ✅ 完成（Streamlit 界面 / Markdown 导出 / SQLite 审计日志 / Docker 一键部署均已验证） |
+| v2 | Agent 引擎：单 Agent + tool-calling（8 工具、四道硬预算、降级回 workflow） | ✅ 完成（2026-12-28：M0 探针 / M3 5 份调通 / M4 30 份+10 份盲标对比；旧口径 agent F1 93.77% vs workflow 92.99%，判定线通过默认切 agent；统一口径后重跑 agent F1 98.93%（139/142、Precision 100%）vs 同口径 workflow 97.18%，0 降级） |
 
 ---
 
@@ -303,6 +325,7 @@ intercept(tool_name: str, args: dict, context: dict) -> Decision{allow, reason, 
 4. 30 份评测集 Recall ≥ 80%、Precision ≥ 75%、F1 ≥ 77%
 5. 每次审查可查询完整审计 trace
 6. Docker 一键部署，Streamlit 可演示
+7. Agent 引擎（v2）：模型自选工具完成审查（节点顺序不写死）；每次工具调用仍过检测器；超预算自动降级回 workflow
 
 ---
 
@@ -314,3 +337,4 @@ intercept(tool_name: str, args: dict, context: dict) -> Decision{allow, reason, 
 | 评测集规模小（30 份） | 指标按趋势看，注明样本量 |
 | 检测器复用成本 | 尽早定义 intercept 接口，解耦 |
 | 提示注入样本有限 | 覆盖 4 类场景即可，不追求穷举 |
+| Agent 路径不可复现 / 成本失控（v2） | 四道硬预算 + 检测器 + 降级回 workflow；切换判定线提前写死（F1 不降 2pp 才切默认），30 份同批实测 0 降级、单份 ¥0.0186 |

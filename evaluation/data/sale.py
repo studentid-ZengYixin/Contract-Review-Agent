@@ -150,8 +150,10 @@ DATA = [
         "gold_risks": [
             {"clause_no": "3", "risk_type": "质量标准"},
             {"clause_no": "4", "risk_type": "交付验收"},
+            {"clause_no": "5", "risk_type": "交付验收", "missing": True},
             {"clause_no": "6", "risk_type": "付款期限"},
             {"clause_no": "7", "risk_type": "违约金"},
+            {"clause_no": "8", "risk_type": "争议管辖"},
         ],
     },
     {
@@ -192,6 +194,7 @@ DATA = [
             {"clause_no": "5", "risk_type": "交付验收"},
             {"clause_no": "6", "risk_type": "免责条款"},
             {"clause_no": "7", "risk_type": "押金定金"},
+            {"clause_no": "8", "risk_type": "争议管辖"},
         ],
     },
 ]

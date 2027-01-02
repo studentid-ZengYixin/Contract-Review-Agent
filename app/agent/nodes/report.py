@@ -1,6 +1,8 @@
 """report 节点：审查报告生成（纯格式化，不依赖 LLM）"""
 from app.agent.state import ContractState
+from app.services import audit
 from app.services.detector import guard
+from app.services.guard_text import check_report
 
 LEVEL_LABELS = [("high", "高风险"), ("medium", "中风险"), ("low", "低风险")]
 
@@ -58,4 +60,8 @@ def report_node(state: ContractState) -> dict:
         "> 免责声明：本报告由 AI 辅助生成，仅供合同初审参考，不构成法律意见；正式签署前请咨询执业律师。",
     ]
 
-    return {"report": "\n".join(lines)}
+    report = "\n".join(lines)
+    warnings = check_report(report)
+    if warnings:
+        audit.log_security_event("output_guard", {"action": "warn", "warnings": warnings})
+    return {"report": report}

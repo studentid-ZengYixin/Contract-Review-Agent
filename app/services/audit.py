@@ -180,13 +180,35 @@ def log_tool_call(tool_name: str, args: dict | None, allow: bool, reason: str, a
             detector_decision=decision, detail="allow" if allow else "block")
 
 
-def log_final(contract_hash: str, report: str, error: str, elapsed_ms: float,
-              usage: dict | None = None) -> None:
+def log_security_event(node_name: str, detail: dict) -> None:
+    """文本层安全事件（输入注入检测 / 输出校验告警），仅在 trace 上下文内落库"""
+    _insert(None, node_name=node_name, detector_decision="security",
+            detail=_truncate(json.dumps(detail, ensure_ascii=False), 1000))
+
+
+def log_agent_step(step: int, content: str, tool_calls: list[dict] | None, duration_ms: float) -> None:
+    """Agent 主循环的一步：记录模型本轮输出（截断）与它自选的工具调用（参数脱敏）"""
+    calls = []
+    for c in tool_calls or []:
+        if isinstance(c, dict):
+            calls.append({"name": str(c.get("name", "")), "args": _sanitize(c.get("args") or {})})
     detail = json.dumps(
-        {"elapsed_ms": round(elapsed_ms, 1), "error": error,
-         "report_len": len(report), "report": report, "usage": usage or {}},
+        {"content": _truncate(str(content or ""), 200), "tool_calls": calls},
         ensure_ascii=False,
     )
+    _insert(None, node_name=f"agent_step_{step}", node_duration_ms=round(duration_ms, 2),
+            detail=_truncate(detail, 2000))
+
+
+def log_final(contract_hash: str, report: str, error: str, elapsed_ms: float,
+              usage: dict | None = None, extra: dict | None = None) -> None:
+    payload = {
+        "elapsed_ms": round(elapsed_ms, 1), "error": error,
+        "report_len": len(report), "report": report, "usage": usage or {},
+    }
+    if extra:
+        payload.update(extra)  # 例如 engine / steps / tool_calls / fallback_reason（向后兼容：旧调用不传）
+    detail = json.dumps(payload, ensure_ascii=False)
     _insert(None, contract_hash=contract_hash, node_name="final",
             node_duration_ms=round(elapsed_ms, 2), detector_decision="error" if error else "ok",
             detail=detail)

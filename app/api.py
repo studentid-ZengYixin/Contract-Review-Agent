@@ -80,7 +80,9 @@ def healthz() -> dict:
 
 
 @app.post("/review", dependencies=[Depends(_verify_api_key), Depends(_check_rate_limit)])
-def review(file: UploadFile = File(...)) -> JSONResponse:
+def review(file: UploadFile = File(...), engine: str | None = None) -> JSONResponse:
+    if engine is not None and engine not in ("workflow", "agent"):
+        raise HTTPException(status_code=400, detail=f"未知引擎：{engine}（可选：workflow / agent）")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件格式: {suffix or '未知'}（支持 txt/md/pdf/docx）")
@@ -95,7 +97,8 @@ def review(file: UploadFile = File(...)) -> JSONResponse:
     out = UPLOAD_DIR / f"{ts}_{_safe_name(file.filename or 'contract')}{suffix}"
     out.write_bytes(data)
 
-    result = run_contract(str(out))
+    # 不传 engine 时保持旧调用方式（兼容只接受一个位置参数的 monkeypatch / 旧客户端）
+    result = run_contract(str(out)) if engine is None else run_contract(str(out), engine=engine)
     payload = {
         "trace_id": result.get("trace_id", ""),
         "contract_hash": result.get("contract_hash", ""),
@@ -106,6 +109,10 @@ def review(file: UploadFile = File(...)) -> JSONResponse:
         "risks": result.get("risks") or [],
         "report": result.get("report") or "",
         "usage": result.get("usage") or {},
+        "engine": result.get("engine", "workflow"),
+        "steps": result.get("steps", 0),
+        "tool_calls": result.get("tool_calls", 0),
+        "fallback_reason": result.get("fallback_reason", ""),
     }
     return JSONResponse(status_code=500 if payload["error"] and not payload["report"] else 200, content=payload)
 
@@ -117,6 +124,7 @@ def get_review(trace_id: str) -> dict:
         raise HTTPException(status_code=404, detail=f"未找到 trace: {trace_id}")
     final = next((e for e in reversed(events) if e.get("node_name") == "final"), None)
     report, error, elapsed_ms, usage = "", "", None, {}
+    detail = {}
     if final and final.get("detail"):
         try:
             detail = json.loads(final["detail"])
@@ -125,7 +133,7 @@ def get_review(trace_id: str) -> dict:
             elapsed_ms = detail.get("elapsed_ms")
             usage = detail.get("usage") or {}
         except (ValueError, TypeError):
-            pass
+            detail = {}
     return {
         "trace_id": trace_id,
         "contract_hash": final.get("contract_hash", "") if final else "",
@@ -133,5 +141,8 @@ def get_review(trace_id: str) -> dict:
         "error": error,
         "report": report,
         "usage": usage,
+        "engine": detail.get("engine", ""),
+        "steps": detail.get("steps"),
+        "tool_calls": detail.get("tool_calls"),
         "events": events,
     }

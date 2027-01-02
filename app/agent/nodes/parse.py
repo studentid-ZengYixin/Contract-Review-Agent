@@ -3,7 +3,9 @@ from docx import Document
 from pypdf import PdfReader
 
 from app.agent.state import ContractState
+from app.services import audit
 from app.services.detector import guard
+from app.services.guard_text import sanitize_contract_text
 
 
 def _parse_pdf(path: str) -> str:
@@ -67,4 +69,8 @@ def parse_node(state: ContractState) -> dict:
 
     if not text.strip():
         return {"error": "解析结果为空，可能是扫描件或损坏文件"}
-    return {"raw_text": text}
+    # 文本层防护：命中注入模式才替换（正常合同原样返回，不影响评测口径），并写审计
+    cleaned, hits = sanitize_contract_text(text)
+    if hits:
+        audit.log_security_event("input_guard", {"action": "sanitize", "hits": hits})
+    return {"raw_text": cleaned}

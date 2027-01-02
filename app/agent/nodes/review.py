@@ -2,9 +2,12 @@
 
 - 长合同处理：条款文本超过 CLAUSE_BATCH_CHARS 时按批审查（最多 MAX_REVIEW_BATCHES 批），
   结果合并后统一去重，避免一次性塞入全部条款撑爆上下文。
+- 解析失败兜底：单批结构化输出解析失败且规则数 > 1 时，把规则拆成最多 MAX_REVIEW_BATCHES 小批重试
+  （只在失败路径触发，正常路径调用次数不变），解决规则一次给太多时 JSON 解析偶发失败的问题。
 - 风险去重：同一 (条款, 归一化风险类型) 只保留置信度最高的一条，减少重复告警对 Precision 的拖累。
 """
 import json
+import math
 import re
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -42,7 +45,10 @@ REVIEW_PROMPT = ChatPromptTemplate.from_messages([
                "对每个风险点，必须给出：条款位置、风险类型、风险等级(high/medium/low)、条款原文、风险说明、法律依据、修改建议、置信度(0-1)。"
                "其中'风险类型'必须从以下枚举中原样选择（不得自创或改写）：{risk_types}。"
                "审查立场：站在合同非起草方（相对弱势一方，如劳动者、承租人、买方、借款人）的角度识别对其不利的条款。"
-               "请逐条对照规则库的 match_hint 判断，条款命中规则描述即应报出；只输出真实存在的风险，不要臆造；条款没有问题的不要输出。"),
+               "请逐条对照规则库的 match_hint 判断，条款命中规则描述即应报出；只输出真实存在的风险，不要臆造；条款没有问题的不要输出。"
+               "判定口径：①同一事实只归最严重的一类，不要重复归类：押金/定金不退、抵作违约金且未超过「月租金 3 倍」阈值的，"
+               "只归「押金定金」（条款本身是解除合同约定的归「解约条款」），不再归「违约金」；约定「质量不作任何保证」等排除质量责任的归「免责条款」，不再归「质量标准」。"
+               "②「本合同未尽事宜双方协商解决」这类常规兜底条款不算「模糊表述」。"),
     ("human", "合同类型：{contract_type}\n\n合同条款：\n{clauses}"),
 ])
 
@@ -158,6 +164,51 @@ def fill_from_rule(item: dict, active_rules: list[dict]) -> dict:
     return item
 
 
+def _split_rules(rules: list[dict], max_batches: int = MAX_REVIEW_BATCHES) -> list[list[dict]]:
+    """把规则尽量均匀地切成最多 max_batches 组（解析失败时的拆批兜底用）"""
+    if not rules:
+        return []
+    size = max(1, math.ceil(len(rules) / max_batches))
+    return [rules[i:i + size] for i in range(0, len(rules), size)]
+
+
+def _review_once(chain, rule_subset: list[dict], allowed_types: list[str],
+                 contract_type: str, clauses_text: str):
+    """用给定规则子集调用一次审查链：返回 (risks, error)"""
+    rules_text = json.dumps(review_rule_view(rule_subset), ensure_ascii=False, indent=2)
+    risk_types_text = "、".join(allowed_types) if allowed_types else "（未限定，请引用命中规则的 risk_type）"
+    result, err = invoke_with_retry(chain, {
+        "rules": rules_text,
+        "risk_types": risk_types_text,
+        "contract_type": contract_type,
+        "clauses": clauses_text,
+    })
+    if err:
+        return None, err
+    risks = []
+    for item in result.risks:
+        d = item.model_dump()
+        d["risk_type"] = coerce_risk_type(d.get("risk_type", ""), allowed_types)
+        d = fill_from_rule(d, rule_subset)
+        risks.append(d)
+    return risks, None
+
+
+def _review_in_rule_batches(chain, active_rules: list[dict], allowed_types: list[str],
+                            contract_type: str, clauses_text: str):
+    """解析失败兜底：把规则拆成小批逐批审查并合并（每次调用仍过检测器）"""
+    collected: list[dict] = []
+    for subset in _split_rules(active_rules):
+        allow, d = guard("call_llm:review")
+        if not allow:
+            return None, RuntimeError(f"检测器拦截：{d.reason}")
+        part, err = _review_once(chain, subset, allowed_types, contract_type, clauses_text)
+        if err:
+            return None, err
+        collected.extend(part)
+    return collected, None
+
+
 def review_node(state: ContractState, chain, rules: list) -> dict:
     if state.get("error"):
         return {}
@@ -172,9 +223,8 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
         active_rules = filter_applicable_rules(rules, state.get("contract_type", "其他"))
 
     # 传精简规则视图：去掉 suggestion / applicable_types，省 token；legal_basis 保留供模型引用
-    rules_text = json.dumps(review_rule_view(active_rules), ensure_ascii=False, indent=2)
     allowed_types = list(dict.fromkeys(r.get("risk_type", "") for r in active_rules if r.get("risk_type")))
-    risk_types_text = "、".join(allowed_types) if allowed_types else "（未限定，请引用命中规则的 risk_type）"
+    contract_type = state.get("contract_type", "其他")
     clauses = state.get("clauses") or []
     batches = batch_clause_texts(clauses)
 
@@ -184,18 +234,12 @@ def review_node(state: ContractState, chain, rules: list) -> dict:
             allow, d = guard("call_llm:review")
             if not allow:
                 return {"error": f"检测器拦截：{d.reason}"}
-        result, err = invoke_with_retry(chain, {
-            "rules": rules_text,
-            "risk_types": risk_types_text,
-            "contract_type": state.get("contract_type", "其他"),
-            "clauses": clauses_text,
-        })
+        batch_risks, err = _review_once(chain, active_rules, allowed_types, contract_type, clauses_text)
+        if err and len(active_rules) > 1:
+            # 解析失败兜底：单次规则过多时拆小批重试（正常路径不触发，调用次数不变）
+            batch_risks, err = _review_in_rule_batches(chain, active_rules, allowed_types, contract_type, clauses_text)
         if err:
             return {"error": f"风险审查失败（{type(err).__name__}）：{err}"}
-        for item in result.risks:
-            d = item.model_dump()
-            d["risk_type"] = coerce_risk_type(d.get("risk_type", ""), allowed_types)
-            d = fill_from_rule(d, active_rules)
-            risks.append(d)
+        risks.extend(batch_risks)
 
     return {"risks": dedupe_risks(risks)}

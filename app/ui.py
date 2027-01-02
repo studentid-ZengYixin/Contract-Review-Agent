@@ -126,6 +126,13 @@ def _render_result(result: dict) -> None:
 
     st.success(f"审查完成，耗时 {result.get('elapsed_ms', 0)} ms　|　trace_id: {result.get('trace_id', '')}")
 
+    engine = result.get("engine", "workflow")
+    engine_text = {"workflow": "workflow（固定流水线）", "agent": "agent（模型自主调工具）",
+                   "agent_fallback": "agent 降级回 workflow"}.get(engine, engine)
+    fallback_reason = result.get("fallback_reason")
+    st.caption(f"引擎：{engine_text}　|　步数：{result.get('steps', 0)}　|　工具调用：{result.get('tool_calls', 0)} 次"
+               + (f"　|　降级原因：{fallback_reason}" if fallback_reason else ""))
+
     risks = result.get("risks") or []
     high = sum(1 for r in risks if r.get("level") == "high")
     medium = sum(1 for r in risks if r.get("level") == "medium")
@@ -148,7 +155,8 @@ def _render_result(result: dict) -> None:
 
     # 审查计划（plan 规划——Agent 感核心）
     plan = result.get("plan") or {}
-    with st.expander("🧭 审查计划（plan 节点自主规划）", expanded=True):
+    plan_title = "🧭 审查计划（agent 自主选择）" if engine in ("agent", "agent_fallback") else "🧭 审查计划（plan 节点自主规划）"
+    with st.expander(plan_title, expanded=True):
         st.write("**重点审查维度**：", "、".join(plan.get("focus_dimensions") or []) or "（全量规则）")
         st.write("**启用规则**：", "、".join(plan.get("selected_rule_ids") or []) or "（未指定）")
         st.write("**规划理由**：", plan.get("reason") or "无")
@@ -215,6 +223,13 @@ def tab_review() -> None:
 
     sample_files = sorted((ROOT / "samples").glob("*")) if (ROOT / "samples").exists() else []
     choice = st.radio("输入方式", ["上传文件", "内置样本"], horizontal=True)
+    engine_label = st.radio(
+        "审查引擎",
+        ["agent（模型自主调工具，默认）", "workflow（固定 8 节点流水线）"],
+        horizontal=True,
+        help="agent：模型自己决定调用哪些工具、调用几次，超预算自动降级回 workflow；workflow：顺序写死、稳定可复现",
+    )
+    engine = "agent" if engine_label.startswith("agent") else "workflow"
 
     file_path = None
     uploaded = None
@@ -233,7 +248,7 @@ def tab_review() -> None:
     if st.button("🚀 开始审查", type="primary", disabled=file_path is None):
         with st.spinner("Agent 正在审查，请稍候……"):
             try:
-                result = run_contract(file_path)
+                result = run_contract(file_path, engine=engine)
             except Exception as e:  # 配置缺失等前置异常
                 result = {"error": f"{e}"}
         st.session_state["last_result"] = result

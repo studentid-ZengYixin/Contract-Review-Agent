@@ -1,0 +1,1255 @@
+{
+  "engine": "agent",
+  "created_at": "2026-12-28T22:05:37",
+  "limit": null,
+  "metrics": {
+    "recall": 0.9922480620155039,
+    "precision": 0.8888888888888888,
+    "f1": 0.9377289377289376,
+    "tp": 128,
+    "total_gold": 129,
+    "total_pred": 144,
+    "avg_steps": 6.9,
+    "avg_tool_calls": 8.4,
+    "avg_llm_calls": 11.1,
+    "avg_cost": 0.018613,
+    "avg_elapsed_ms": 11295.8,
+    "p50_elapsed_ms": 11173.7,
+    "p95_elapsed_ms": 14588.6,
+    "fallback_count": 0,
+    "fallback_rate": 0.0,
+    "error_count": 0
+  },
+  "items": [
+    {
+      "id": "L001",
+      "contract_type": "劳动合同",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第四条",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "竞业限制",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.020994,
+      "elapsed_ms": 11269.2,
+      "fallback_reason": ""
+    },
+    {
+      "id": "L002",
+      "contract_type": "劳动合同",
+      "gold": 5,
+      "pred": 6,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第三条",
+          "risk_type": "试用期",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "社保",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "加班工资",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.020656,
+      "elapsed_ms": 15317.9,
+      "fallback_reason": ""
+    },
+    {
+      "id": "L003",
+      "contract_type": "劳动合同",
+      "gold": 4,
+      "pred": 3,
+      "hit": 3,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第四条 竞业限制",
+          "risk_type": "竞业限制",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第五条 保密义务",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条 争议解决",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.017011,
+      "elapsed_ms": 10737.8,
+      "fallback_reason": ""
+    },
+    {
+      "id": "L004",
+      "contract_type": "劳动合同",
+      "gold": 4,
+      "pred": 5,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第三条",
+          "risk_type": "试用期",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "社保",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "加班工资",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "模糊表述",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 8,
+      "tool_calls": 10,
+      "llm_calls": 13,
+      "cost": 0.022532,
+      "elapsed_ms": 14588.6,
+      "fallback_reason": ""
+    },
+    {
+      "id": "L005",
+      "contract_type": "劳动合同",
+      "gold": 5,
+      "pred": 5,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第四条",
+          "risk_type": "竞业限制",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.018472,
+      "elapsed_ms": 11315.6,
+      "fallback_reason": ""
+    },
+    {
+      "id": "F001",
+      "contract_type": "房屋租赁合同",
+      "gold": 5,
+      "pred": 6,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第五条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "维修责任",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "租金支付",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "模糊表述",
+          "level": "low"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.020876,
+      "elapsed_ms": 12433.3,
+      "fallback_reason": ""
+    },
+    {
+      "id": "F002",
+      "contract_type": "房屋租赁合同",
+      "gold": 4,
+      "pred": 8,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第四条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "租金支付",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "维修责任",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "转租装修",
+          "level": "low"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.026049,
+      "elapsed_ms": 13195.3,
+      "fallback_reason": ""
+    },
+    {
+      "id": "F003",
+      "contract_type": "房屋租赁合同",
+      "gold": 4,
+      "pred": 5,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第四条",
+          "risk_type": "维修责任",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "租金支付",
+          "level": "low"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.019505,
+      "elapsed_ms": 11740.3,
+      "fallback_reason": ""
+    },
+    {
+      "id": "F004",
+      "contract_type": "房屋租赁合同",
+      "gold": 5,
+      "pred": 5,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第五条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "维修责任",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "转租装修",
+          "level": "low"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.019368,
+      "elapsed_ms": 13359.0,
+      "fallback_reason": ""
+    },
+    {
+      "id": "F005",
+      "contract_type": "房屋租赁合同",
+      "gold": 4,
+      "pred": 8,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第五条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第一条、第二条",
+          "risk_type": "维修责任",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第一条、第二条",
+          "risk_type": "转租装修",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "租金支付",
+          "level": "low"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.024326,
+      "elapsed_ms": 11411.6,
+      "fallback_reason": ""
+    },
+    {
+      "id": "M001",
+      "contract_type": "买卖合同",
+      "gold": 5,
+      "pred": 5,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第三条",
+          "risk_type": "质量标准",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "交付验收",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "付款期限",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.016932,
+      "elapsed_ms": 11173.7,
+      "fallback_reason": ""
+    },
+    {
+      "id": "M002",
+      "contract_type": "买卖合同",
+      "gold": 4,
+      "pred": 5,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第三条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "交付验收",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "质量标准",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.017964,
+      "elapsed_ms": 11430.6,
+      "fallback_reason": ""
+    },
+    {
+      "id": "M003",
+      "contract_type": "买卖合同",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第四条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "交付验收",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.017107,
+      "elapsed_ms": 10101.9,
+      "fallback_reason": ""
+    },
+    {
+      "id": "M004",
+      "contract_type": "买卖合同",
+      "gold": 4,
+      "pred": 6,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第三条",
+          "risk_type": "质量标准",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "交付验收",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "交付验收",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "付款期限",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.018817,
+      "elapsed_ms": 9857.1,
+      "fallback_reason": ""
+    },
+    {
+      "id": "M005",
+      "contract_type": "买卖合同",
+      "gold": 5,
+      "pred": 6,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第三条",
+          "risk_type": "质量标准",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "付款期限",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "交付验收",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "押金定金",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第八条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.018857,
+      "elapsed_ms": 11054.9,
+      "fallback_reason": ""
+    },
+    {
+      "id": "S001",
+      "contract_type": "服务合同",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "服务范围",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "付款期限",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.016795,
+      "elapsed_ms": 11090.8,
+      "fallback_reason": ""
+    },
+    {
+      "id": "S002",
+      "contract_type": "服务合同",
+      "gold": 6,
+      "pred": 6,
+      "hit": 6,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "服务范围",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "成果归属",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "付款期限",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第七条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.020271,
+      "elapsed_ms": 12747.3,
+      "fallback_reason": ""
+    },
+    {
+      "id": "S003",
+      "contract_type": "服务合同",
+      "gold": 5,
+      "pred": 5,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "服务范围",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "付款期限",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.017953,
+      "elapsed_ms": 9803.2,
+      "fallback_reason": ""
+    },
+    {
+      "id": "S004",
+      "contract_type": "服务合同",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "服务范围",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "成果归属",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "解约条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 6,
+      "tool_calls": 8,
+      "llm_calls": 10,
+      "cost": 0.016945,
+      "elapsed_ms": 9701.2,
+      "fallback_reason": ""
+    },
+    {
+      "id": "C001",
+      "contract_type": "保密协议",
+      "gold": 3,
+      "pred": 3,
+      "hit": 3,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "竞业限制",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.014387,
+      "elapsed_ms": 8173.3,
+      "fallback_reason": ""
+    },
+    {
+      "id": "C002",
+      "contract_type": "保密协议",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第一条",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第二条",
+          "risk_type": "竞业限制",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.015583,
+      "elapsed_ms": 8939.6,
+      "fallback_reason": ""
+    },
+    {
+      "id": "C003",
+      "contract_type": "保密协议",
+      "gold": 3,
+      "pred": 3,
+      "hit": 3,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条 保密期限",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条 竞业限制",
+          "risk_type": "竞业限制",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条 争议解决",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.014644,
+      "elapsed_ms": 8875.0,
+      "fallback_reason": ""
+    },
+    {
+      "id": "C004",
+      "contract_type": "保密协议",
+      "gold": 3,
+      "pred": 3,
+      "hit": 3,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "保密条款",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "竞业限制",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.013863,
+      "elapsed_ms": 8410.6,
+      "fallback_reason": ""
+    },
+    {
+      "id": "B001",
+      "contract_type": "借款合同",
+      "gold": 5,
+      "pred": 5,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "利息",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "还款期限",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "逾期利息",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "担保",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 9,
+      "tool_calls": 10,
+      "llm_calls": 14,
+      "cost": 0.018892,
+      "elapsed_ms": 12615.7,
+      "fallback_reason": ""
+    },
+    {
+      "id": "B002",
+      "contract_type": "借款合同",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "利息",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "还款期限",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "逾期利息",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 9,
+      "tool_calls": 10,
+      "llm_calls": 14,
+      "cost": 0.017093,
+      "elapsed_ms": 11008.4,
+      "fallback_reason": ""
+    },
+    {
+      "id": "B003",
+      "contract_type": "借款合同",
+      "gold": 5,
+      "pred": 5,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "利息",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "还款期限",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "逾期利息",
+          "level": "low"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "违约金",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.016752,
+      "elapsed_ms": 9836.8,
+      "fallback_reason": ""
+    },
+    {
+      "id": "B004",
+      "contract_type": "借款合同",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条 借款利息",
+          "risk_type": "利息",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第三条 还款期限",
+          "risk_type": "还款期限",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第四条 担保",
+          "risk_type": "担保",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第五条 争议解决",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 9,
+      "tool_calls": 10,
+      "llm_calls": 14,
+      "cost": 0.019293,
+      "elapsed_ms": 11934.6,
+      "fallback_reason": ""
+    },
+    {
+      "id": "P001",
+      "contract_type": "合伙协议",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "出资",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "利润分配",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "退伙清算",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 9,
+      "tool_calls": 10,
+      "llm_calls": 14,
+      "cost": 0.02085,
+      "elapsed_ms": 12525.9,
+      "fallback_reason": ""
+    },
+    {
+      "id": "P002",
+      "contract_type": "合伙协议",
+      "gold": 4,
+      "pred": 4,
+      "hit": 4,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "出资",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "利润分配",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "退伙清算",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 7,
+      "tool_calls": 8,
+      "llm_calls": 11,
+      "cost": 0.01563,
+      "elapsed_ms": 10238.1,
+      "fallback_reason": ""
+    },
+    {
+      "id": "P003",
+      "contract_type": "合伙协议",
+      "gold": 5,
+      "pred": 5,
+      "hit": 5,
+      "error": "",
+      "risks": [
+        {
+          "clause_ref": "第二条",
+          "risk_type": "出资",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第三条",
+          "risk_type": "利润分配",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第四条",
+          "risk_type": "退伙清算",
+          "level": "medium"
+        },
+        {
+          "clause_ref": "第五条",
+          "risk_type": "免责条款",
+          "level": "high"
+        },
+        {
+          "clause_ref": "第六条",
+          "risk_type": "争议管辖",
+          "level": "medium"
+        }
+      ],
+      "engine": "agent",
+      "steps": 9,
+      "tool_calls": 10,
+      "llm_calls": 14,
+      "cost": 0.019978,
+      "elapsed_ms": 13988.0,
+      "fallback_reason": ""
+    }
+  ]
+}

@@ -73,10 +73,13 @@ DATA = [
 租赁期间乙方应爱护房屋及设施，本合同未尽事宜双方协商解决。
 """,
         "gold_risks": [
+            {"clause_no": "3", "risk_type": "租金支付"},
             {"clause_no": "4", "risk_type": "押金定金"},
             {"clause_no": "5", "risk_type": "解约条款"},
             {"clause_no": "6", "risk_type": "免责条款"},
             {"clause_no": "7", "risk_type": "争议管辖"},
+            {"clause_no": "8", "risk_type": "维修责任", "missing": True},
+            {"clause_no": "8", "risk_type": "转租装修", "missing": True},
         ],
     },
     {
@@ -113,6 +116,7 @@ DATA = [
             {"clause_no": "4", "risk_type": "维修责任"},
             {"clause_no": "5", "risk_type": "违约金"},
             {"clause_no": "6", "risk_type": "押金定金"},
+            {"clause_no": "7", "risk_type": "争议管辖"},
         ],
     },
     {
@@ -188,6 +192,9 @@ DATA = [
 因本合同发生的争议，提交甲方所在地人民法院诉讼解决。
 """,
         "gold_risks": [
+            {"clause_no": "1", "risk_type": "维修责任", "missing": True},
+            {"clause_no": "1", "risk_type": "转租装修", "missing": True},
+            {"clause_no": "3", "risk_type": "租金支付"},
             {"clause_no": "4", "risk_type": "押金定金"},
             {"clause_no": "5", "risk_type": "免责条款"},
             {"clause_no": "6", "risk_type": "解约条款"},

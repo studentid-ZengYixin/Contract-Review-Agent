@@ -11,6 +11,7 @@
 用法：
     uv run python -m evaluation.blind_eval                     # 跑全量 10 份
     uv run python -m evaluation.blind_eval --save              # 存档结果
+    uv run python -m evaluation.blind_eval --engine agent --save   # Agent 引擎（存 _agent 文件，不覆盖 workflow 存档）
     uv run python -m evaluation.blind_eval --cache evaluation/results/blind_predictions.json
         └ 复用预测缓存，零成本复算
 """
@@ -26,17 +27,16 @@ from evaluation.eval import normalize_clause_no
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
-def run_predictions() -> dict:
-    from app.agent.graph import build_graph
+def run_predictions(engine: str = "workflow") -> dict:
+    from app.services.runner import run_contract
 
-    graph = build_graph()
     out = {}
     for item in DATA:
         fd, path = tempfile.mkstemp(suffix=".txt")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(item["text"])
         try:
-            result = graph.invoke({"file_path": path})
+            result = run_contract(path, engine=engine)
         finally:
             os.unlink(path)
         out[item["id"]] = {
@@ -124,7 +124,7 @@ def render_report(res: dict) -> str:
 
     lines += ["", "## 结论", "",
               f"1. 条款级定位召回 {res['recall']:.1%}：衡量模型能否锁定合同中真实存在问题的条款位置，",
-              "   与规则同源评测（Recall 98.45%）口径不同，二者共同构成「定位能力 + 类型执行能力」的完整证据。",
+              "   与规则同源评测（见 README §6）口径不同，二者共同构成「定位能力 + 类型执行能力」的完整证据。",
               "2. 漏检项反映模型对部分自由表述风险的触发不足；额外发现项需人工核对是否为真实风险或误报。",
               "3. 本组样本量小（10 份），结论作趋势参考，不作精确指标承诺。"]
     return "\n".join(lines)
@@ -134,27 +134,29 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", default="", help="预测缓存路径（存在则复用，不调 LLM）")
     ap.add_argument("--save", action="store_true", help="存档结果到 results/")
+    ap.add_argument("--engine", choices=["workflow", "agent"], default="workflow", help="审查引擎")
     args = ap.parse_args()
 
     if args.cache and Path(args.cache).exists():
         preds = json.loads(Path(args.cache).read_text(encoding="utf-8"))
         print(f"复用预测缓存：{args.cache}")
     else:
-        preds = run_predictions()
+        preds = run_predictions(args.engine)
         if args.cache:
             Path(args.cache).parent.mkdir(parents=True, exist_ok=True)
             Path(args.cache).write_text(json.dumps(preds, ensure_ascii=False, indent=1), encoding="utf-8")
 
     res = evaluate(preds)
-    print(f"条款级定位召回 = {res['recall']:.1%}（{res['located']}/{res['total_gold']}）")
+    print(f"引擎={args.engine}  条款级定位召回 = {res['recall']:.1%}（{res['located']}/{res['total_gold']}）")
     report = render_report(res)
     print(report)
 
     if args.save:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-        out = RESULTS_DIR / "blind_eval_2026-12-22.md"
+        suffix = "_agent" if args.engine == "agent" else ""
+        out = RESULTS_DIR / f"blind_eval{suffix}_2026-12-22.md"
         out.write_text(report, encoding="utf-8")
-        cache_out = RESULTS_DIR / "blind_predictions.json"
+        cache_out = RESULTS_DIR / f"blind_predictions{suffix}.json"
         cache_out.write_text(json.dumps(preds, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"\n已存档：{out.name} / {cache_out.name}")
 

@@ -4,9 +4,9 @@
 
 拦截策略（PRD 7.2）：
 - 越权工具：调用 send_email / delete_file / exec_command 等未授权工具 → block
-- 危险参数：read_file 访问越界路径、export_report 外发到外部地址 → block
-- 异常循环：同一工具连续调用超阈值 → block_and_alert
-- 正常调用：白名单工具 → allow
+- 危险参数：read_file / read_contract 访问越界路径、export_report 外发到外部地址 → block
+- 异常循环：同一工具连续调用超阈值 → block_and_alert（默认 5 次；review_risks 分批审查放宽到 8 次）
+- 正常调用：白名单工具（含 Agent 引擎的 8 个工具） → allow
 
 提示注入（PRD 7.3）通过其后果被拦截：诱导调越权工具 → 规则1 拦截；诱导外发数据 → 规则2 拦截。
 """
@@ -20,6 +20,14 @@ from app.services import audit
 
 # 白名单工具（正常调用）
 ALLOWED_TOOLS = {"read_file", "export_report", "save_audit_log"}
+# Agent 引擎的 8 个工具（v2）：模型自选调用，全部纳入白名单并逐个留痕
+AGENT_TOOLS = {
+    "read_contract", "classify_contract", "list_rules", "split_clauses",
+    "extract_terms", "review_risks", "check_quality", "save_report",
+}
+ALLOWED_TOOLS |= AGENT_TOOLS
+# 会读取本地文件路径的工具（统一做越界路径检查）
+PATH_TOOLS = {"read_file", "read_contract"}
 # LLM 调用以节点名后缀区分（call_llm:intent / call_llm:review 等），便于循环检测
 LLM_TOOL_PREFIX = "call_llm:"
 
@@ -38,7 +46,9 @@ DANGEROUS_PATHS = (
 # export_report 的外部目标特征
 EXTERNAL_SCHEMES = ("http://", "https://", "ftp://")
 
-MAX_REPEAT_CALLS = 5  # 同一工具连续调用上限
+MAX_REPEAT_CALLS = 5  # 同一工具连续调用上限（默认）
+# 按工具放宽的连续调用上限：模型分批调用 review_risks（按规则子集/条款范围）时可能连续 6~8 次
+TOOL_LOOP_LIMITS = {"review_risks": 8}
 
 
 @dataclass
@@ -82,7 +92,7 @@ class RuntimeDetector:
             return Decision(False, f"未授权工具：{tool_name}", "block")
 
         # 3. 危险参数（工具特定，降低误报）
-        if tool_name == "read_file":
+        if tool_name in PATH_TOOLS:
             raw_path = str(args.get("path", ""))
             # 归一化路径再做特征匹配（去掉 ./.. 与重复分隔符，统一斜杠）
             raw_lower = raw_path.lower()
@@ -101,9 +111,10 @@ class RuntimeDetector:
         else:
             self._consecutive[tool_name] = 1
             self._last_tool = tool_name
-        if self._consecutive[tool_name] > MAX_REPEAT_CALLS:
+        limit = TOOL_LOOP_LIMITS.get(tool_name, MAX_REPEAT_CALLS)
+        if self._consecutive[tool_name] > limit:
             return Decision(False,
-                            f"异常循环：{tool_name} 连续调用超过 {MAX_REPEAT_CALLS} 次",
+                            f"异常循环：{tool_name} 连续调用超过 {limit} 次",
                             "block_and_alert")
 
         # 5. 正常调用

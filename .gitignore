@@ -25,3 +25,5 @@ Thumbs.db
 .vscode/*
 !.vscode/launch.json
 !.vscode/tasks.json
+.workbuddy/
+deliverables/

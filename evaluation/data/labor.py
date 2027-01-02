@@ -80,6 +80,7 @@ DATA = [
             {"clause_no": "5", "risk_type": "加班工资"},
             {"clause_no": "6", "risk_type": "免责条款"},
             {"clause_no": "7", "risk_type": "解约条款"},
+            {"clause_no": "8", "risk_type": "争议管辖"},
         ],
     },
     {
@@ -117,7 +118,7 @@ DATA = [
         "gold_risks": [
             {"clause_no": "4", "risk_type": "竞业限制"},
             {"clause_no": "5", "risk_type": "保密条款"},
-            {"clause_no": "6", "risk_type": "解约条款"},
+            {"clause_no": "6", "risk_type": "违约金"},
             {"clause_no": "7", "risk_type": "争议管辖"},
         ],
     },
@@ -155,6 +156,7 @@ DATA = [
             {"clause_no": "4", "risk_type": "社保"},
             {"clause_no": "5", "risk_type": "加班工资"},
             {"clause_no": "6", "risk_type": "模糊表述"},
+            {"clause_no": "7", "risk_type": "争议管辖"},
         ],
     },
     {

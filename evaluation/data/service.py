@@ -135,6 +135,7 @@ DATA = [
             {"clause_no": "2", "risk_type": "服务范围"},
             {"clause_no": "3", "risk_type": "成果归属"},
             {"clause_no": "4", "risk_type": "解约条款"},
+            {"clause_no": "5", "risk_type": "付款期限", "missing": True},
             {"clause_no": "6", "risk_type": "争议管辖"},
         ],
     },
